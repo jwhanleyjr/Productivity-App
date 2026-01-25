@@ -40,4 +40,9 @@
 5. For **Preview** deployments, add the preview domain redirect URI in Google
    Cloud Console and set a matching `GOOGLE_REDIRECT_URI` in the **Preview**
    environment (the value must match exactly; wildcards are not supported).
-6. Deploy and visit `/api/auth/google/start` to validate the OAuth flow.
+6. If you see `Error 400: redirect_uri_mismatch`, confirm:
+   - The exact `GOOGLE_REDIRECT_URI` value matches a registered Google OAuth
+     redirect URI (character-for-character).
+   - The Vercel environment (Production vs Preview) uses the matching redirect
+     URI for that deployment URL.
+7. Deploy and visit `/api/auth/google/start` to validate the OAuth flow.
