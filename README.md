@@ -18,6 +18,7 @@
 - `GET /api/auth/google/start` redirects to Google to initiate OAuth consent.
 - `GET /api/auth/google/callback` exchanges the OAuth code for tokens and returns
   a summary JSON payload.
+- `GET /api/google/data` returns upcoming events and tasks for the signed-in user.
 - `GET /api/google/smoke-test` uses the refresh token to list calendars and task
   lists.
 
@@ -46,3 +47,4 @@
    - The Vercel environment (Production vs Preview) uses the matching redirect
      URI for that deployment URL.
 7. Deploy and visit `/api/auth/google/start` to validate the OAuth flow.
+8. Visit `/dashboard` to see events and tasks after signing in.

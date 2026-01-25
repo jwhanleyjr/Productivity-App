@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { google } from "googleapis";
 
+const COOKIE_NAME = "google_refresh_token";
+
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const code = searchParams.get("code");
@@ -16,16 +18,18 @@ export async function GET(req: Request) {
   );
 
   const { tokens } = await oauth2Client.getToken(code);
+  const refreshToken = tokens.refresh_token;
 
-  return NextResponse.json({
-    ok: true,
-    got_refresh_token: Boolean(tokens.refresh_token),
-    tokens: {
-      access_token: tokens.access_token ? "[present]" : null,
-      refresh_token: tokens.refresh_token ? "[present]" : null,
-      scope: tokens.scope,
-      expiry_date: tokens.expiry_date,
-      token_type: tokens.token_type,
-    },
-  });
+  const response = NextResponse.redirect(new URL("/dashboard", req.url));
+  if (refreshToken) {
+    response.cookies.set(COOKIE_NAME, refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 30,
+    });
+  }
+
+  return response;
 }
