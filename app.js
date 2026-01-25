@@ -27,13 +27,21 @@ const updateHint = (message, isError = false) => {
   oauthHint.classList.toggle("oauth-hint--error", isError);
 };
 
+const loadWindowEnv = () => {
+  const env = window.__ENV__;
+  if (!env) return false;
+  googleOAuthConfig.clientId = env.GOOGLE_CLIENT_ID ?? "";
+  googleOAuthConfig.redirectUri = env.GOOGLE_REDIRECT_URI ?? "";
+  return Boolean(googleOAuthConfig.clientId && googleOAuthConfig.redirectUri);
+};
+
 const validateConfig = () => {
   if (!googleOAuthConfig.clientId) {
-    updateHint("Missing GOOGLE_CLIENT_ID in .env.local.", true);
+    updateHint("Missing GOOGLE_CLIENT_ID in env.js.", true);
     return false;
   }
   if (!googleOAuthConfig.redirectUri) {
-    updateHint("Missing GOOGLE_REDIRECT_URI in .env.local.", true);
+    updateHint("Missing GOOGLE_REDIRECT_URI in env.js.", true);
     return false;
   }
   return true;
@@ -52,10 +60,14 @@ const parseEnvFile = (text) =>
   }, {});
 
 const loadEnvConfig = async () => {
+  if (loadWindowEnv()) {
+    updateHint("OAuth config loaded from env.js.");
+    return;
+  }
   try {
     const response = await fetch(".env.local", { cache: "no-store" });
     if (!response.ok) {
-      updateHint("Add a .env.local file with Google OAuth values.", true);
+      updateHint("Add env.js (or .env.local locally) with Google OAuth values.", true);
       return;
     }
     const envText = await response.text();
@@ -67,7 +79,10 @@ const loadEnvConfig = async () => {
       updateHint("OAuth config loaded from .env.local.");
     }
   } catch (error) {
-    updateHint("Unable to read .env.local. Ensure it is served by the dev server.", true);
+    updateHint(
+      "Unable to read .env.local. Ensure it is served by the dev server.",
+      true
+    );
   }
 };
 
