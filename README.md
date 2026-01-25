@@ -17,7 +17,7 @@
 
 - `GET /api/auth/google/start` redirects to Google to initiate OAuth consent.
 - `GET /api/auth/google/callback` exchanges the OAuth code for tokens and returns
-  a summary JSON payload.
+  a redirect to `/dashboard` after storing the refresh token in Supabase.
 - `GET /api/google/data` returns upcoming events and tasks for the signed-in user.
 - `GET /api/google/smoke-test` uses the refresh token to list calendars and task
   lists.
@@ -38,6 +38,8 @@
    - `GOOGLE_CLIENT_SECRET`
    - `GOOGLE_REDIRECT_URI` (must match the redirect URI above)
    - `GOOGLE_REFRESH_TOKEN` (optional, required for `/api/google/smoke-test`)
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY` (server-side only, keep private)
 5. For **Preview** deployments, add the preview domain redirect URI in Google
    Cloud Console and set a matching `GOOGLE_REDIRECT_URI` in the **Preview**
    environment (the value must match exactly; wildcards are not supported).

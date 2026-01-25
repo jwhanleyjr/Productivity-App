@@ -1,17 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { google } from "googleapis";
+import { createClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const COOKIE_NAME = "google_refresh_token";
+const OWNER_COOKIE_NAME = "google_owner_key";
+
+const getSupabaseClient = () => {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error("Missing Supabase configuration.");
+  }
+  return createClient(supabaseUrl, serviceRoleKey);
+};
 
 export async function GET(req: NextRequest) {
-  const refreshToken = req.cookies.get(COOKIE_NAME)?.value ?? "";
+  const ownerKey = req.cookies.get(OWNER_COOKIE_NAME)?.value ?? "";
 
-  if (!refreshToken) {
+  if (!ownerKey) {
     return NextResponse.json(
-      { error: "Missing refresh token. Sign in again to authorize." },
+      { error: "Missing Google session. Sign in again to authorize." },
       { status: 401 }
     );
   }
@@ -23,6 +33,21 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const supabase = getSupabaseClient();
+  const { data: tokenRow, error: tokenError } = await supabase
+    .from("google_oauth_tokens")
+    .select("refresh_token")
+    .eq("owner_key", ownerKey)
+    .eq("provider", "google")
+    .maybeSingle();
+
+  if (tokenError || !tokenRow?.refresh_token) {
+    return NextResponse.json(
+      { error: "No refresh token stored for this account." },
+      { status: 401 }
+    );
+  }
+
   const oauth2Client = new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
@@ -30,7 +55,7 @@ export async function GET(req: NextRequest) {
   );
 
   oauth2Client.setCredentials({
-    refresh_token: refreshToken,
+    refresh_token: tokenRow.refresh_token,
   });
 
   const calendar = google.calendar({ version: "v3", auth: oauth2Client });
