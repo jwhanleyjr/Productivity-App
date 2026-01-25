@@ -31,15 +31,6 @@ const getSupabaseClient = () => {
 
 export async function GET(req: Request) {
   const requestUrl = new URL(req.url);
-  const appBaseUrl = process.env.APP_BASE_URL ?? requestUrl.origin;
-  const appBaseHost = new URL(appBaseUrl).hostname;
-
-  if (requestUrl.hostname !== appBaseHost) {
-    const redirectUrl = new URL(requestUrl.pathname, appBaseUrl);
-    redirectUrl.search = requestUrl.search;
-    return NextResponse.redirect(redirectUrl);
-  }
-
   const { searchParams } = requestUrl;
   const code = searchParams.get("code");
   const state = searchParams.get("state");
