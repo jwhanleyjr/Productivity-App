@@ -70,6 +70,11 @@ body {
   gap: 6px;
 }
 
+.app__meta-card--oauth {
+  background: #eef7ff;
+  gap: 12px;
+}
+
 .app__meta-label {
   font-size: 0.75rem;
   text-transform: uppercase;
@@ -131,6 +136,22 @@ body {
 .panel__button:hover {
   transform: translateY(-1px);
   box-shadow: 0 10px 18px rgba(36, 47, 155, 0.25);
+}
+
+.oauth-button {
+  border: none;
+  background: #1a73e8;
+  color: white;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.oauth-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 18px rgba(26, 115, 232, 0.25);
 }
 
 .list {
