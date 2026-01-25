@@ -23,8 +23,9 @@
 
 ## Deploying on Vercel (Google OAuth)
 
-> Note: If your Vercel project is configured with Output Directory = `public`,
-> keep the `public/` folder in the repo (even if empty) to avoid build errors.
+> Note: This is a Next.js app. In Vercel, set the Framework Preset to **Next.js**
+> and leave **Output Directory** blank. If it's set to `public`, you'll get 404s
+> because Vercel treats the deployment as a static site.
 
 1. In Google Cloud Console, create OAuth credentials (Web application).
 2. Add the authorized redirect URI:
@@ -36,4 +37,7 @@
    - `GOOGLE_CLIENT_SECRET`
    - `GOOGLE_REDIRECT_URI` (must match the redirect URI above)
    - `GOOGLE_REFRESH_TOKEN` (optional, required for `/api/google/smoke-test`)
-5. Deploy and visit `/api/auth/google/start` to validate the OAuth flow.
+5. For **Preview** deployments, add the preview domain redirect URI in Google
+   Cloud Console and set a matching `GOOGLE_REDIRECT_URI` in the **Preview**
+   environment (the value must match exactly; wildcards are not supported).
+6. Deploy and visit `/api/auth/google/start` to validate the OAuth flow.
