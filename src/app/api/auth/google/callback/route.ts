@@ -4,6 +4,22 @@ import { createClient } from "@supabase/supabase-js";
 
 const OWNER_COOKIE_NAME = "google_owner_key";
 
+const sanitizeReturnTo = (returnTo: string, fallback: string) => {
+  try {
+    const parsed = new URL(returnTo);
+    if (parsed.protocol !== "https:") {
+      return fallback;
+    }
+    const fallbackHost = new URL(fallback).hostname;
+    if (parsed.hostname === fallbackHost || parsed.hostname.endsWith(".vercel.app")) {
+      return parsed.toString();
+    }
+  } catch (error) {
+    return fallback;
+  }
+  return fallback;
+};
+
 const getSupabaseClient = () => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -16,6 +32,7 @@ const getSupabaseClient = () => {
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const code = searchParams.get("code");
+  const state = searchParams.get("state");
 
   if (!code) {
     return NextResponse.json({ error: "Missing code" }, { status: 400 });
@@ -30,7 +47,15 @@ export async function GET(req: Request) {
   const { tokens } = await oauth2Client.getToken(code);
   const refreshToken = tokens.refresh_token;
 
-  const response = NextResponse.redirect(new URL("/dashboard", req.url));
+  const fallbackReturnTo =
+    process.env.APP_BASE_URL ??
+    process.env.GOOGLE_REDIRECT_URI?.replace(/\/api\/auth\/google\/callback$/, "") ??
+    new URL(req.url).origin;
+  const returnTo = state
+    ? sanitizeReturnTo(decodeURIComponent(state), fallbackReturnTo)
+    : `${fallbackReturnTo.replace(/\/$/, "")}/dashboard`;
+
+  const response = NextResponse.redirect(returnTo);
   if (!refreshToken) {
     return NextResponse.json(
       { error: "Missing refresh token. Revoke and reconnect to Google." },

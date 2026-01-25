@@ -17,7 +17,8 @@
 
 - `GET /api/auth/google/start` redirects to Google to initiate OAuth consent.
 - `GET /api/auth/google/callback` exchanges the OAuth code for tokens and returns
-  a redirect to `/dashboard` after storing the refresh token in Supabase.
+  a redirect back to the originating URL (via `state`) after storing the refresh
+  token in Supabase.
 - `GET /api/google/data` returns upcoming events and tasks for the signed-in user.
 - `GET /api/google/smoke-test` uses the refresh token to list calendars and task
   lists.
@@ -37,6 +38,7 @@
    - `GOOGLE_CLIENT_ID`
    - `GOOGLE_CLIENT_SECRET`
    - `GOOGLE_REDIRECT_URI` (must match the redirect URI above)
+   - `APP_BASE_URL` (your production app URL, used as a fallback redirect)
    - `GOOGLE_REFRESH_TOKEN` (optional, required for `/api/google/smoke-test`)
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY` (server-side only, keep private)
@@ -48,5 +50,7 @@
      redirect URI (character-for-character).
    - The Vercel environment (Production vs Preview) uses the matching redirect
      URI for that deployment URL.
-7. Deploy and visit `/api/auth/google/start` to validate the OAuth flow.
+7. Deploy and visit `/api/auth/google/start` to validate the OAuth flow. The
+   app stores the originating URL in the OAuth `state` parameter so preview
+   deployments redirect back to the preview URL after auth.
 8. Visit `/dashboard` to see events and tasks after signing in.
