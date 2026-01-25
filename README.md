@@ -38,7 +38,8 @@
    - `GOOGLE_CLIENT_ID`
    - `GOOGLE_CLIENT_SECRET`
    - `GOOGLE_REDIRECT_URI` (must match the redirect URI above)
-   - `APP_BASE_URL` (your production app URL, used as a fallback redirect)
+   - `APP_BASE_URL` (your production app URL; preview callback requests are
+     redirected here before handling OAuth)
    - `GOOGLE_REFRESH_TOKEN` (optional, required for `/api/google/smoke-test`)
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY` (server-side only, keep private)
