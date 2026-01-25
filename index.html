@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Productivity Prototype</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="app__header">
+        <div>
+          <p class="app__eyebrow">Daily Overview</p>
+          <h1>Today at a glance</h1>
+          <p class="app__subtitle">
+            Your calendar events and task list are side-by-side so you can plan the
+            day quickly.
+          </p>
+        </div>
+        <div class="app__meta">
+          <div class="app__meta-card">
+            <span class="app__meta-label">Next Event</span>
+            <span class="app__meta-value">Design Review · 10:00 AM</span>
+          </div>
+          <div class="app__meta-card">
+            <span class="app__meta-label">Tasks Remaining</span>
+            <span class="app__meta-value">5</span>
+          </div>
+          <div class="app__meta-card app__meta-card--oauth">
+            <span class="app__meta-label">Google Calendar</span>
+            <span class="app__meta-value" id="oauth-status">Not connected</span>
+            <button class="oauth-button" id="google-oauth-button" type="button">
+              Connect Google
+            </button>
+            <p class="oauth-hint" id="oauth-hint">
+              Add GOOGLE_CLIENT_ID and GOOGLE_REDIRECT_URI to env.js (or .env.local
+              for local dev).
+            </p>
+          </div>
+        </div>
+      </header>
+
+      <main class="app__grid">
+        <section class="panel">
+          <div class="panel__header">
+            <div>
+              <p class="panel__eyebrow">Calendar</p>
+              <h2>Upcoming events</h2>
+            </div>
+            <button class="panel__button" type="button">New event</button>
+          </div>
+          <ul class="list">
+            <li class="list__item">
+              <div>
+                <h3>Design Review</h3>
+                <p>With Product &amp; Engineering</p>
+              </div>
+              <span class="list__time">10:00 AM</span>
+            </li>
+            <li class="list__item">
+              <div>
+                <h3>Customer Sync</h3>
+                <p>Quarterly planning call</p>
+              </div>
+              <span class="list__time">1:30 PM</span>
+            </li>
+            <li class="list__item">
+              <div>
+                <h3>Focus Block</h3>
+                <p>Deep work on roadmap</p>
+              </div>
+              <span class="list__time">3:00 PM</span>
+            </li>
+            <li class="list__item">
+              <div>
+                <h3>Team Standup</h3>
+                <p>Daily sync &amp; blockers</p>
+              </div>
+              <span class="list__time">4:30 PM</span>
+            </li>
+          </ul>
+        </section>
+
+        <section class="panel">
+          <div class="panel__header">
+            <div>
+              <p class="panel__eyebrow">Tasks</p>
+              <h2>Priority to-dos</h2>
+            </div>
+            <button class="panel__button" type="button">Add task</button>
+          </div>
+          <ul class="list">
+            <li class="list__item list__item--task">
+              <div>
+                <h3>Draft sprint update</h3>
+                <p>Summarize progress for leadership</p>
+              </div>
+              <span class="list__badge list__badge--urgent">Due today</span>
+            </li>
+            <li class="list__item list__item--task">
+              <div>
+                <h3>Confirm travel details</h3>
+                <p>Book hotel for client visit</p>
+              </div>
+              <span class="list__badge">Due Fri</span>
+            </li>
+            <li class="list__item list__item--task">
+              <div>
+                <h3>Review onboarding flow</h3>
+                <p>Note improvements for v2</p>
+              </div>
+              <span class="list__badge">Due Tue</span>
+            </li>
+            <li class="list__item list__item--task">
+              <div>
+                <h3>Prepare retro board</h3>
+                <p>Collect highlights and pain points</p>
+              </div>
+              <span class="list__badge">Due Wed</span>
+            </li>
+            <li class="list__item list__item--task">
+              <div>
+                <h3>Inbox zero</h3>
+                <p>Reply to pending client questions</p>
+              </div>
+              <span class="list__badge">Flexible</span>
+            </li>
+          </ul>
+        </section>
+      </main>
+    </div>
+    <script src="env.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
