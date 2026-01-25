@@ -1,7 +1,22 @@
 import { NextResponse } from "next/server";
 import { google } from "googleapis";
 
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 export async function GET() {
+  if (!process.env.GOOGLE_REFRESH_TOKEN) {
+    return NextResponse.json(
+      { error: "Missing GOOGLE_REFRESH_TOKEN" },
+      { status: 400 }
+    );
+  }
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+    return NextResponse.json(
+      { error: "Missing Google OAuth client configuration" },
+      { status: 400 }
+    );
+  }
   const oauth2Client = new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
