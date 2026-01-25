@@ -28,10 +28,24 @@
           </div>
           <div class="app__meta-card app__meta-card--oauth">
             <span class="app__meta-label">Google Calendar</span>
-            <span class="app__meta-value">Not connected</span>
+            <span class="app__meta-value" id="oauth-status">Not connected</span>
+            <div class="oauth-form">
+              <label class="oauth-form__field">
+                <span>Client ID</span>
+                <input id="google-client-id" placeholder="Paste client ID" />
+              </label>
+              <label class="oauth-form__field">
+                <span>Redirect URI</span>
+                <input id="google-redirect-uri" placeholder="http://localhost:8000/" />
+              </label>
+            </div>
             <button class="oauth-button" id="google-oauth-button" type="button">
               Connect Google
             </button>
+            <p class="oauth-hint" id="oauth-hint">
+              Add your Google OAuth client before connecting to avoid the invalid_client
+              error.
+            </p>
           </div>
         </div>
       </header>

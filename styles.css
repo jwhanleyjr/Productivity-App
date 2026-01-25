@@ -75,6 +75,35 @@ body {
   gap: 12px;
 }
 
+.oauth-form {
+  display: grid;
+  gap: 10px;
+}
+
+.oauth-form__field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: #475467;
+}
+
+.oauth-form__field input {
+  border-radius: 10px;
+  border: 1px solid #d0d5ff;
+  padding: 8px 10px;
+  font-size: 0.85rem;
+}
+
+.oauth-hint {
+  font-size: 0.78rem;
+  color: #475467;
+  line-height: 1.4;
+}
+
+.oauth-hint--error {
+  color: #b42338;
+}
+
 .app__meta-label {
   font-size: 0.75rem;
   text-transform: uppercase;
