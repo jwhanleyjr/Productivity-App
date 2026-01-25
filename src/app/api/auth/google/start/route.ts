@@ -1,12 +1,35 @@
 import { NextResponse } from "next/server";
 import { google } from "googleapis";
 
-export async function GET() {
+const sanitizeReturnTo = (returnTo: string, fallback: string) => {
+  try {
+    const parsed = new URL(returnTo);
+    if (parsed.protocol !== "https:") {
+      return fallback;
+    }
+    const fallbackHost = new URL(fallback).hostname;
+    if (parsed.hostname === fallbackHost || parsed.hostname.endsWith(".vercel.app")) {
+      return parsed.toString();
+    }
+  } catch (error) {
+    return fallback;
+  }
+  return fallback;
+};
+
+export async function GET(req: Request) {
   const oauth2Client = new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
     process.env.GOOGLE_REDIRECT_URI
   );
+
+  const fallbackReturnTo =
+    process.env.APP_BASE_URL ??
+    process.env.GOOGLE_REDIRECT_URI?.replace(/\/api\/auth\/google\/callback$/, "") ??
+    "https://productivity-app.vercel.app";
+  const referer = req.headers.get("referer") ?? "";
+  const stateValue = sanitizeReturnTo(referer, fallbackReturnTo);
 
   const scopes = [
     "https://www.googleapis.com/auth/calendar.readonly",
@@ -17,6 +40,7 @@ export async function GET() {
     access_type: "offline",
     prompt: "consent",
     scope: scopes,
+    state: encodeURIComponent(stateValue),
   });
 
   return NextResponse.redirect(url);
