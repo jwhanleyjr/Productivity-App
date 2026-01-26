@@ -34,6 +34,10 @@ export async function GET(req: Request) {
   const { searchParams } = requestUrl;
   const code = searchParams.get("code");
   const state = searchParams.get("state");
+  const appBaseUrl = process.env.APP_BASE_URL;
+  const redirectUri =
+    appBaseUrl?.replace(/\/$/, "")?.concat("/api/auth/google/callback") ??
+    process.env.GOOGLE_REDIRECT_URI;
 
   if (!code) {
     return NextResponse.json({ error: "Missing code" }, { status: 400 });
@@ -42,21 +46,16 @@ export async function GET(req: Request) {
   const oauth2Client = new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
-    process.env.GOOGLE_REDIRECT_URI
+    redirectUri
   );
 
   const { tokens } = await oauth2Client.getToken(code);
   const refreshToken = tokens.refresh_token;
 
   const fallbackReturnTo =
-    process.env.APP_BASE_URL ??
-    process.env.GOOGLE_REDIRECT_URI?.replace(/\/api\/auth\/google\/callback$/, "") ??
+    appBaseUrl ??
+    redirectUri?.replace(/\/api\/auth\/google\/callback$/, "") ??
     new URL(req.url).origin;
-  const returnTo = state
-    ? sanitizeReturnTo(decodeURIComponent(state), fallbackReturnTo)
-    : `${fallbackReturnTo.replace(/\/$/, "")}/dashboard`;
-
-  const response = NextResponse.redirect(returnTo);
   if (!refreshToken) {
     return NextResponse.json(
       { error: "Missing refresh token. Revoke and reconnect to Google." },
@@ -66,6 +65,24 @@ export async function GET(req: Request) {
 
   oauth2Client.setCredentials({
     access_token: tokens.access_token ?? undefined,
+    refresh_token: refreshToken,
+  });
+
+  let accessToken = tokens.access_token ?? null;
+  if (!accessToken) {
+    const refreshed = await oauth2Client.getAccessToken();
+    accessToken = refreshed.token ?? null;
+  }
+
+  if (!accessToken) {
+    return NextResponse.json(
+      { error: "Missing access token from Google." },
+      { status: 400 }
+    );
+  }
+
+  oauth2Client.setCredentials({
+    access_token: accessToken,
     refresh_token: refreshToken,
   });
 
@@ -127,6 +144,18 @@ export async function GET(req: Request) {
     }
   }
 
+  const decodedState = state ? decodeURIComponent(state) : "";
+  const returnTo = decodedState
+    ? sanitizeReturnTo(decodedState, fallbackReturnTo)
+    : "";
+
+  const completionUrl = new URL("/auth/complete", requestUrl.origin);
+  completionUrl.searchParams.set("owner", ownerKey);
+  if (returnTo) {
+    completionUrl.searchParams.set("returnTo", returnTo);
+  }
+
+  const response = NextResponse.redirect(completionUrl.toString());
   response.cookies.set(OWNER_COOKIE_NAME, ownerKey, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
