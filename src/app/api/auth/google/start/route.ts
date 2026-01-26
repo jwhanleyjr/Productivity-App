@@ -18,18 +18,24 @@ const sanitizeReturnTo = (returnTo: string, fallback: string) => {
 };
 
 export async function GET(req: Request) {
+  const requestUrl = new URL(req.url);
+  const returnToParam = requestUrl.searchParams.get("returnTo") ?? "";
+  const appBaseUrl = process.env.APP_BASE_URL;
+  const redirectUri =
+    appBaseUrl?.replace(/\/$/, "")?.concat("/api/auth/google/callback") ??
+    process.env.GOOGLE_REDIRECT_URI;
   const oauth2Client = new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
-    process.env.GOOGLE_REDIRECT_URI
+    redirectUri
   );
 
   const fallbackReturnTo =
-    process.env.APP_BASE_URL ??
-    process.env.GOOGLE_REDIRECT_URI?.replace(/\/api\/auth\/google\/callback$/, "") ??
+    appBaseUrl ??
+    redirectUri?.replace(/\/api\/auth\/google\/callback$/, "") ??
     "https://productivity-app.vercel.app";
   const referer = req.headers.get("referer") ?? "";
-  const stateValue = sanitizeReturnTo(referer, fallbackReturnTo);
+  const stateValue = sanitizeReturnTo(returnToParam || referer, fallbackReturnTo);
 
   const scopes = [
     "https://www.googleapis.com/auth/calendar.readonly",
@@ -41,6 +47,7 @@ export async function GET(req: Request) {
     prompt: "consent",
     scope: scopes,
     state: encodeURIComponent(stateValue),
+    redirect_uri: redirectUri,
   });
 
   return NextResponse.redirect(url);
