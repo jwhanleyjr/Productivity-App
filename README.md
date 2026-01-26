@@ -42,6 +42,8 @@
      `https://your-production-url.com`; the app derives the redirect URI from
      this value so previews always use production OAuth)
    - `GOOGLE_REDIRECT_URI` (optional fallback if `APP_BASE_URL` is not set)
+   - Ensure the same Google OAuth client is used for **all** environments so the
+     redirect URI matches the client ID configured in Google Cloud Console.
    - `NEXT_PUBLIC_APP_BASE_URL` (same as `APP_BASE_URL`, used by the client
      preview redirect helper)
    - `GOOGLE_REFRESH_TOKEN` (optional, required for `/api/google/smoke-test`)

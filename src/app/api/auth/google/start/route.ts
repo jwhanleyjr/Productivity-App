@@ -47,6 +47,7 @@ export async function GET(req: Request) {
     prompt: "consent",
     scope: scopes,
     state: encodeURIComponent(stateValue),
+    redirect_uri: redirectUri,
   });
 
   return NextResponse.redirect(url);
