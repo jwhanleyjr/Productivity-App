@@ -38,9 +38,10 @@
 4. In Vercel project settings, add these environment variables:
    - `GOOGLE_CLIENT_ID`
    - `GOOGLE_CLIENT_SECRET`
-   - `GOOGLE_REDIRECT_URI` (must match the redirect URI above)
    - `APP_BASE_URL` (set to your production app URL, e.g.
-     `https://your-production-url.com`)
+     `https://your-production-url.com`; the app derives the redirect URI from
+     this value so previews always use production OAuth)
+   - `GOOGLE_REDIRECT_URI` (optional fallback if `APP_BASE_URL` is not set)
    - `NEXT_PUBLIC_APP_BASE_URL` (same as `APP_BASE_URL`, used by the client
      preview redirect helper)
    - `GOOGLE_REFRESH_TOKEN` (optional, required for `/api/google/smoke-test`)
