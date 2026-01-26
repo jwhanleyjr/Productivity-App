@@ -54,6 +54,18 @@ environment variable below and create the table in that schema:
 SUPABASE_TOKENS_SCHEMA=private
 ```
 
+### OAuth token troubleshooting
+
+If `/api/auth/google/callback` returns `Unable to check existing token state.`
+and no rows are inserted:
+
+1. Confirm the deployment environment has `SUPABASE_TOKENS_SCHEMA` set to the
+   schema that contains `google_oauth_tokens` (for example `private`).
+2. Verify `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` match the project that
+   owns the table.
+3. Check the Supabase logs for the `google_oauth_token_*` entries to see the
+   precise error and schema being used.
+
 ## Deploying on Vercel (Google OAuth)
 
 > Note: This is a Next.js app. In Vercel, set the Framework Preset to **Next.js**
