@@ -171,6 +171,11 @@ export async function GET(req: Request) {
   }
 
   if (existingToken?.id) {
+    console.info("google_oauth_token_update_attempt", {
+      schema: tokensSchema,
+      ownerKey,
+      tokenId: existingToken.id,
+    });
     const { error: updateError } = await supabase
       .from("google_oauth_tokens")
       .update({
@@ -200,6 +205,10 @@ export async function GET(req: Request) {
       );
     }
   } else {
+    console.info("google_oauth_token_insert_attempt", {
+      schema: tokensSchema,
+      ownerKey,
+    });
     const { error: insertError } = await supabase
       .from("google_oauth_tokens")
       .insert({
