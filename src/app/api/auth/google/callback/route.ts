@@ -52,11 +52,6 @@ export async function GET(req: Request) {
     process.env.APP_BASE_URL ??
     process.env.GOOGLE_REDIRECT_URI?.replace(/\/api\/auth\/google\/callback$/, "") ??
     new URL(req.url).origin;
-  const returnTo = state
-    ? sanitizeReturnTo(decodeURIComponent(state), fallbackReturnTo)
-    : `${fallbackReturnTo.replace(/\/$/, "")}/dashboard`;
-
-  const response = NextResponse.redirect(returnTo);
   if (!refreshToken) {
     return NextResponse.json(
       { error: "Missing refresh token. Revoke and reconnect to Google." },
@@ -127,6 +122,18 @@ export async function GET(req: Request) {
     }
   }
 
+  const decodedState = state ? decodeURIComponent(state) : "";
+  const returnTo = decodedState
+    ? sanitizeReturnTo(decodedState, fallbackReturnTo)
+    : "";
+
+  const completionUrl = new URL("/auth/complete", requestUrl.origin);
+  completionUrl.searchParams.set("owner", ownerKey);
+  if (returnTo) {
+    completionUrl.searchParams.set("returnTo", returnTo);
+  }
+
+  const response = NextResponse.redirect(completionUrl.toString());
   response.cookies.set(OWNER_COOKIE_NAME, ownerKey, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

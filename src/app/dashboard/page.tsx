@@ -50,7 +50,7 @@ export default function DashboardPage() {
       <h1>Google Overview</h1>
       <p>
         Need to connect?{" "}
-        <a href="/api/auth/google/start">Start Google OAuth</a>
+        <a href="/auth/connect">Connect Google</a>
       </p>
       {error ? (
         <p style={{ color: "#b00020" }}>{error}</p>
