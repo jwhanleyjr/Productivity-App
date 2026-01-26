@@ -29,6 +29,11 @@ const getSupabaseClient = () => {
   return createClient(supabaseUrl, serviceRoleKey);
 };
 
+const getTokensTable = () => {
+  const schema = process.env.SUPABASE_TOKENS_SCHEMA ?? "public";
+  return `${schema}.google_oauth_tokens`;
+};
+
 const getOwnerFromIdToken = (idToken: string) => {
   const [, payload] = idToken.split(".");
   if (!payload) {
@@ -138,22 +143,26 @@ export async function GET(req: Request) {
 
   const supabase = getSupabaseClient();
   const { data: existingToken, error: selectError } = await supabase
-    .from("google_oauth_tokens")
+    .from(getTokensTable())
     .select("id")
     .eq("owner_key", ownerKey)
     .eq("provider", "google")
     .maybeSingle();
 
   if (selectError) {
+    console.error("google_oauth_token_lookup_failed", selectError);
     return NextResponse.json(
-      { error: "Unable to check existing token state." },
+      {
+        error: "Unable to check existing token state.",
+        detail: selectError.message ?? null,
+      },
       { status: 500 }
     );
   }
 
   if (existingToken?.id) {
     const { error: updateError } = await supabase
-      .from("google_oauth_tokens")
+      .from(getTokensTable())
       .update({
         refresh_token: refreshToken,
         scope: tokens.scope ?? null,
@@ -170,7 +179,7 @@ export async function GET(req: Request) {
     }
   } else {
     const { error: insertError } = await supabase
-      .from("google_oauth_tokens")
+      .from(getTokensTable())
       .insert({
         provider: "google",
         owner_key: ownerKey,

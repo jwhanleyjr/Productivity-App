@@ -16,6 +16,11 @@ const getSupabaseClient = () => {
   return createClient(supabaseUrl, serviceRoleKey);
 };
 
+const getTokensTable = () => {
+  const schema = process.env.SUPABASE_TOKENS_SCHEMA ?? "public";
+  return `${schema}.google_oauth_tokens`;
+};
+
 export async function GET(req: NextRequest) {
   const ownerKey = req.cookies.get(OWNER_COOKIE_NAME)?.value ?? "";
 
@@ -35,7 +40,7 @@ export async function GET(req: NextRequest) {
 
   const supabase = getSupabaseClient();
   const { data: tokenRow, error: tokenError } = await supabase
-    .from("google_oauth_tokens")
+    .from(getTokensTable())
     .select("refresh_token")
     .eq("owner_key", ownerKey)
     .eq("provider", "google")

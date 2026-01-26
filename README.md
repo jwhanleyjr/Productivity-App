@@ -24,6 +24,36 @@
 - `GET /api/google/smoke-test` uses the refresh token to list calendars and task
   lists.
 
+## Supabase setup
+
+Create the `google_oauth_tokens` table before testing OAuth locally or in
+production. The API routes use the Supabase service role key, so they expect the
+table to exist in the schema configured by `SUPABASE_TOKENS_SCHEMA` (defaults to
+`public`).
+
+```sql
+create table if not exists public.google_oauth_tokens (
+  id uuid primary key default gen_random_uuid(),
+  provider text not null,
+  owner_key text not null,
+  refresh_token text not null,
+  scope text,
+  token_type text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create unique index if not exists google_oauth_tokens_provider_owner_key_idx
+  on public.google_oauth_tokens (provider, owner_key);
+```
+
+If you store OAuth data in a dedicated schema (for example `private`), set the
+environment variable below and create the table in that schema:
+
+```
+SUPABASE_TOKENS_SCHEMA=private
+```
+
 ## Deploying on Vercel (Google OAuth)
 
 > Note: This is a Next.js app. In Vercel, set the Framework Preset to **Next.js**
