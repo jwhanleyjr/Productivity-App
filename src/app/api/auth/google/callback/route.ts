@@ -62,6 +62,14 @@ export async function GET(req: Request) {
 
   const { tokens } = await oauth2Client.getToken(code);
   const refreshToken = tokens.refresh_token;
+  console.info("google_oauth_callback_tokens", {
+    hasAccessToken: Boolean(tokens.access_token),
+    hasRefreshToken: Boolean(tokens.refresh_token),
+    hasIdToken: Boolean(tokens.id_token),
+    scope: tokens.scope ?? null,
+    tokenType: tokens.token_type ?? null,
+    expiryDate: tokens.expiry_date ?? null,
+  });
 
   const fallbackReturnTo =
     appBaseUrl ??
@@ -82,6 +90,9 @@ export async function GET(req: Request) {
   let accessToken = tokens.access_token ?? null;
   if (!accessToken) {
     const refreshed = await oauth2Client.getAccessToken();
+    console.info("google_oauth_access_token_refresh", {
+      hasToken: Boolean(refreshed.token),
+    });
     accessToken = refreshed.token ?? null;
   }
 
