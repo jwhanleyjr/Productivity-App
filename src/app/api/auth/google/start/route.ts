@@ -38,6 +38,9 @@ export async function GET(req: Request) {
   const stateValue = sanitizeReturnTo(returnToParam || referer, fallbackReturnTo);
 
   const scopes = [
+    "openid",
+    "email",
+    "profile",
     "https://www.googleapis.com/auth/calendar.readonly",
     "https://www.googleapis.com/auth/tasks",
   ];

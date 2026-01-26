@@ -29,6 +29,17 @@ const getSupabaseClient = () => {
   return createClient(supabaseUrl, serviceRoleKey);
 };
 
+const getOwnerFromIdToken = (idToken: string) => {
+  const [, payload] = idToken.split(".");
+  if (!payload) {
+    return null;
+  }
+  const decoded = Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64")
+    .toString("utf8");
+  const data = JSON.parse(decoded) as { email?: string; sub?: string };
+  return data.email ?? data.sub ?? null;
+};
+
 export async function GET(req: Request) {
   const requestUrl = new URL(req.url);
   const { searchParams } = requestUrl;
@@ -68,12 +79,51 @@ export async function GET(req: Request) {
     refresh_token: refreshToken,
   });
 
+  let accessToken = tokens.access_token ?? null;
+  if (!accessToken) {
+    const refreshed = await oauth2Client.getAccessToken();
+    accessToken = refreshed.token ?? null;
+  }
+
+  if (!accessToken) {
+    return NextResponse.json(
+      { error: "Missing access token from Google." },
+      { status: 400 }
+    );
+  }
+
+  oauth2Client.setCredentials({
+    access_token: accessToken,
+    refresh_token: refreshToken,
+  });
+
   const oauth2 = google.oauth2({ version: "v2", auth: oauth2Client });
-  const userInfo = await oauth2.userinfo.get();
-  const ownerKey =
-    userInfo.data.email ??
-    userInfo.data.id ??
-    `google-${Date.now().toString(36)}`;
+  let ownerKey: string | null = null;
+  let userInfoError: unknown = null;
+
+  if (accessToken) {
+    try {
+      const userInfo = await oauth2.userinfo.get();
+      ownerKey = userInfo.data.email ?? userInfo.data.id ?? null;
+    } catch (error) {
+      userInfoError = error;
+    }
+  }
+
+  if (!ownerKey && tokens.id_token) {
+    ownerKey = getOwnerFromIdToken(tokens.id_token);
+  }
+
+  if (!ownerKey) {
+    return NextResponse.json(
+      {
+        error:
+          "Unable to resolve Google user identity. Ensure openid/email scopes are granted.",
+        detail: userInfoError ? "Google userinfo request failed." : null,
+      },
+      { status: 400 }
+    );
+  }
 
   const supabase = getSupabaseClient();
   const { data: existingToken, error: selectError } = await supabase
