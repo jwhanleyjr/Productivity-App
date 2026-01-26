@@ -79,6 +79,8 @@ SUPABASE_TOKENS_SCHEMA=private
    - `GOOGLE_REFRESH_TOKEN` (optional, required for `/api/google/smoke-test`)
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY` (server-side only, keep private)
+   - `SUPABASE_TOKENS_SCHEMA` (optional, set to `private` if the table lives in
+     that schema)
 5. For **Preview** deployments, keep Google OAuth configured only for the
    production redirect URI (wildcards are not supported). The app handles
    previews by:
