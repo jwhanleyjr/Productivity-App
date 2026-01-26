@@ -27,9 +27,9 @@
 ## Supabase setup
 
 Create the `google_oauth_tokens` table before testing OAuth locally or in
-production. The API routes use the Supabase service role key, so they expect the
-table to exist in the schema configured by `SUPABASE_TOKENS_SCHEMA` (defaults to
-`public`).
+production. The API routes use the Supabase service role key and default the
+client schema to `SUPABASE_TOKENS_SCHEMA` (defaults to `public`), so the table
+must exist in that schema.
 
 ```sql
 create table if not exists public.google_oauth_tokens (

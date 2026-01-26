@@ -23,15 +23,13 @@ const sanitizeReturnTo = (returnTo: string, fallback: string) => {
 const getSupabaseClient = () => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const schema = process.env.SUPABASE_TOKENS_SCHEMA ?? "public";
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Missing Supabase configuration.");
   }
-  return createClient(supabaseUrl, serviceRoleKey);
-};
-
-const getTokensTable = () => {
-  const schema = process.env.SUPABASE_TOKENS_SCHEMA ?? "public";
-  return `${schema}.google_oauth_tokens`;
+  return createClient(supabaseUrl, serviceRoleKey, {
+    db: { schema },
+  });
 };
 
 const getOwnerFromIdToken = (idToken: string) => {
@@ -143,7 +141,7 @@ export async function GET(req: Request) {
 
   const supabase = getSupabaseClient();
   const { data: existingToken, error: selectError } = await supabase
-    .from(getTokensTable())
+    .from("google_oauth_tokens")
     .select("id")
     .eq("owner_key", ownerKey)
     .eq("provider", "google")
@@ -162,7 +160,7 @@ export async function GET(req: Request) {
 
   if (existingToken?.id) {
     const { error: updateError } = await supabase
-      .from(getTokensTable())
+      .from("google_oauth_tokens")
       .update({
         refresh_token: refreshToken,
         scope: tokens.scope ?? null,
@@ -179,7 +177,7 @@ export async function GET(req: Request) {
     }
   } else {
     const { error: insertError } = await supabase
-      .from(getTokensTable())
+      .from("google_oauth_tokens")
       .insert({
         provider: "google",
         owner_key: ownerKey,

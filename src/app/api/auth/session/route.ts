@@ -6,15 +6,13 @@ const OWNER_COOKIE_NAME = "google_owner_key";
 const getSupabaseClient = () => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const schema = process.env.SUPABASE_TOKENS_SCHEMA ?? "public";
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Missing Supabase configuration.");
   }
-  return createClient(supabaseUrl, serviceRoleKey);
-};
-
-const getTokensTable = () => {
-  const schema = process.env.SUPABASE_TOKENS_SCHEMA ?? "public";
-  return `${schema}.google_oauth_tokens`;
+  return createClient(supabaseUrl, serviceRoleKey, {
+    db: { schema },
+  });
 };
 
 export async function GET(req: NextRequest) {
@@ -25,7 +23,7 @@ export async function GET(req: NextRequest) {
 
   const supabase = getSupabaseClient();
   const { data: tokenRow, error } = await supabase
-    .from(getTokensTable())
+    .from("google_oauth_tokens")
     .select("id")
     .eq("owner_key", ownerKey)
     .eq("provider", "google")
