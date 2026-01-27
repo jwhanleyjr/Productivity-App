@@ -14,6 +14,12 @@ type CalendarSettingsRequest = {
   updates: CalendarSettingsUpdate[];
 };
 
+type CalendarSettingsPersist = {
+  calendar_id: string;
+  calendar_role: CalendarSettingsUpdate["calendar_role"];
+  sync_enabled: boolean;
+};
+
 const getSupabaseClient = () => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -156,7 +162,7 @@ export async function POST(request: Request) {
       updateMap.set(update.calendar_id, update);
     });
 
-    const updatedRows = body.updates.map((update) => {
+    const updatedRows: CalendarSettingsPersist[] = body.updates.map((update) => {
       const existing = existingById.get(update.calendar_id);
       const baseSyncEnabled =
         update.sync_enabled ?? existing?.sync_enabled ?? false;
@@ -181,7 +187,7 @@ export async function POST(request: Request) {
         throw timeBlockError;
       }
 
-      const autoClearUpdates = (timeBlockRows ?? [])
+      const autoClearUpdates: CalendarSettingsPersist[] = (timeBlockRows ?? [])
         .filter((row) => row.calendar_id !== requestedId)
         .filter((row) => !updateMap.has(row.calendar_id))
         .map((row) => ({
