@@ -27,6 +27,7 @@ type CalendarSyncExistingRow = {
 const getSupabaseClient = (schema: string) => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const schema = process.env.SUPABASE_SYNC_SCHEMA ?? "public";
 
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Missing Supabase configuration.");
@@ -129,7 +130,7 @@ export async function POST(req: NextRequest) {
 
   if (calendarIds.length > 0) {
     try {
-      const supabase = getSupabaseClient(getSyncSchema());
+      const supabase = getSupabaseClient();
       const { data, error } = await supabase
         .from("calendar_sync_state")
         .select("calendar_id, calendar_role, sync_enabled")
@@ -163,7 +164,7 @@ export async function POST(req: NextRequest) {
   );
 
   try {
-    const supabase = getSupabaseClient(getSyncSchema());
+    const supabase = getSupabaseClient();
 
     if (newRows.length > 0) {
       const { error } = await supabase.from("calendar_sync_state").insert(
