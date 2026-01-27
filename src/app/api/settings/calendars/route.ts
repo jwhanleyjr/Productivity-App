@@ -28,6 +28,12 @@ type CalendarSyncStateRow = {
   calendar_type: "real" | "time_block" | null;
 };
 
+type TimeBlockRow = {
+  calendar_id: string;
+  sync_enabled: boolean | null;
+  calendar_type: "real" | "time_block" | null;
+};
+
 const getSupabaseClient = () => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -217,10 +223,12 @@ export async function POST(request: Request) {
         throw timeBlockError;
       }
 
-      const autoClearUpdates: CalendarSettingsPersist[] = (timeBlockRows ?? [])
+      const autoClearUpdates: CalendarSettingsPersist[] = (
+        timeBlockRows as TimeBlockRow[] | null
+      ?? [])
         .filter((row) => row.calendar_id !== requestedId)
         .filter((row) => !updateMap.has(row.calendar_id))
-        .map((row: CalendarSyncStateRow) => ({
+        .map((row) => ({
           calendar_id: row.calendar_id,
           calendar_role: row.sync_enabled ? "real" : "ignore",
           sync_enabled: row.sync_enabled ?? false,
