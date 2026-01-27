@@ -70,7 +70,7 @@ const getErrorMessage = (error: unknown) => {
 
 const getCalendarType = (
   role: CalendarSettingsUpdate["calendar_role"]
-): CalendarSyncStateRow["calendar_type"] => {
+): CalendarSettingsPersist["calendar_type"] => {
   return role === "time_block" ? "time_block" : "real";
 };
 
@@ -195,12 +195,14 @@ export async function POST(request: Request) {
         update.sync_enabled ?? existing?.sync_enabled ?? false;
       const enforcedSyncEnabled =
         update.calendar_role === "time_block" ? true : baseSyncEnabled;
+      const calendarType =
+        existing?.calendar_type ?? getCalendarType(update.calendar_role);
 
       return {
         calendar_id: update.calendar_id,
         calendar_role: update.calendar_role,
         sync_enabled: enforcedSyncEnabled,
-        calendar_type: existing?.calendar_type ?? getCalendarType(update.calendar_role),
+        calendar_type: calendarType,
       };
     });
 
