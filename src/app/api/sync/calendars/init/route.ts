@@ -24,7 +24,7 @@ type CalendarSyncExistingRow = {
   sync_enabled: CalendarSyncStateRow["sync_enabled"];
 };
 
-const getSupabaseClient = () => {
+const getSupabaseClient = (schema: string) => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const schema = process.env.SUPABASE_SYNC_SCHEMA ?? "public";
@@ -38,12 +38,15 @@ const getSupabaseClient = () => {
   });
 };
 
+const getTokensSchema = () => process.env.SUPABASE_TOKENS_SCHEMA ?? "public";
+const getSyncSchema = () => process.env.SUPABASE_SYNC_SCHEMA ?? "public";
+
 const getGoogleOAuthClient = async (ownerKey: string) => {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     throw new Error("Missing Google OAuth client configuration.");
   }
 
-  const supabase = getSupabaseClient();
+  const supabase = getSupabaseClient(getTokensSchema());
   const { data: tokenRow, error } = await supabase
     .from("google_oauth_tokens")
     .select("refresh_token")
