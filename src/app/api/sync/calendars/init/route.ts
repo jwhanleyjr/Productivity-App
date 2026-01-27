@@ -88,20 +88,11 @@ const listAllCalendars = async (
   return calendars;
 };
 
-const resolveCalendarType = (calendarId: string) => {
-  const timeblockId = process.env.TIMEBLOCK_CALENDAR_ID ?? "";
-  return calendarId === timeblockId ? "time_block" : "real";
-};
-
-const normalizeCalendar = (entry: calendar_v3.Schema$CalendarListEntry) => {
-  const calendarId = entry.id ?? "";
-  return {
-    calendar_id: calendarId,
-    calendar_name: entry.summary ?? "",
-    access_role: entry.accessRole ?? "",
-    calendar_type: resolveCalendarType(calendarId),
-  };
-};
+const normalizeCalendar = (entry: calendar_v3.Schema$CalendarListEntry) => ({
+  calendar_id: entry.id ?? "",
+  calendar_name: entry.summary ?? "",
+  access_role: entry.accessRole ?? "",
+});
 
 export async function POST(req: NextRequest) {
   const ownerKey = req.cookies.get(OWNER_COOKIE_NAME)?.value ?? "";
@@ -174,25 +165,24 @@ export async function POST(req: NextRequest) {
   try {
     const supabase = getSupabaseClient(getSyncSchema());
 
-    const inserts = newRows.map((calendar) => ({
-      ...calendar,
-      calendar_role: DEFAULT_CALENDAR_ROLE,
-      sync_enabled: DEFAULT_SYNC_ENABLED,
-    }));
+    if (newRows.length > 0) {
+      const { error } = await supabase.from("calendar_sync_state").insert(
+        newRows.map((calendar) => ({
+          ...calendar,
+          calendar_role: DEFAULT_CALENDAR_ROLE,
+          sync_enabled: DEFAULT_SYNC_ENABLED,
+        }))
+      );
 
-    const updates = existingUpdates.map((calendar) => ({
-      calendar_id: calendar.calendar_id,
-      calendar_name: calendar.calendar_name,
-      access_role: calendar.access_role,
-      calendar_type: calendar.calendar_type,
-    }));
+      if (error) {
+        throw error;
+      }
+    }
 
-    const upsertPayload = [...updates, ...inserts];
-
-    if (upsertPayload.length > 0) {
+    if (existingUpdates.length > 0) {
       const { error } = await supabase
         .from("calendar_sync_state")
-        .upsert(upsertPayload, { onConflict: "calendar_id" });
+        .upsert(existingUpdates, { onConflict: "calendar_id" });
 
       if (error) {
         throw error;
