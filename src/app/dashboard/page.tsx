@@ -47,7 +47,33 @@ export default function DashboardPage() {
 
   return (
     <main style={{ padding: "2rem", fontFamily: "system-ui, sans-serif" }}>
-      <h1>Google Overview</h1>
+      <header
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "1rem",
+        }}
+      >
+        <h1>Google Overview</h1>
+        <a
+          href="/settings/calendars"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            padding: "0.4rem 0.8rem",
+            borderRadius: "999px",
+            border: "1px solid #d0d7de",
+            color: "#111827",
+            textDecoration: "none",
+            fontSize: "0.9rem",
+          }}
+        >
+          <span aria-hidden="true">⚙️</span>
+          Settings
+        </a>
+      </header>
       <p>
         Need to connect?{" "}
         <a href="/auth/connect">Connect Google</a>

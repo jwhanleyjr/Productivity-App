@@ -7,14 +7,26 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const OWNER_COOKIE_NAME = "google_owner_key";
+const DEFAULT_CALENDAR_ROLE = "ignore";
+const DEFAULT_SYNC_ENABLED = false;
 
-const getSupabaseClient = () => {
+type CalendarSyncStateRow = {
+  calendar_id: string;
+  calendar_name: string | null;
+  access_role: string | null;
+  calendar_role: "real" | "time_block" | "ignore" | null;
+  sync_enabled: boolean | null;
+};
+
+type CalendarSyncExistingRow = {
+  calendar_id: string;
+  calendar_role: CalendarSyncStateRow["calendar_role"];
+  sync_enabled: CalendarSyncStateRow["sync_enabled"];
+};
+
+const getSupabaseClient = (schema: string) => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const schema =
-    process.env.SUPABASE_SYNC_SCHEMA ??
-    process.env.SUPABASE_TOKENS_SCHEMA ??
-    "public";
 
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Missing Supabase configuration.");
@@ -25,12 +37,15 @@ const getSupabaseClient = () => {
   });
 };
 
+const getTokensSchema = () => process.env.SUPABASE_TOKENS_SCHEMA ?? "public";
+const getSyncSchema = () => process.env.SUPABASE_SYNC_SCHEMA ?? "public";
+
 const getGoogleOAuthClient = async (ownerKey: string) => {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     throw new Error("Missing Google OAuth client configuration.");
   }
 
-  const supabase = getSupabaseClient();
+  const supabase = getSupabaseClient(getTokensSchema());
   const { data: tokenRow, error } = await supabase
     .from("google_oauth_tokens")
     .select("refresh_token")
@@ -55,21 +70,6 @@ const getGoogleOAuthClient = async (ownerKey: string) => {
   return oauth2Client;
 };
 
-const resolveCalendarType = (calendarId: string) => {
-  const timeblockId = process.env.TIMEBLOCK_CALENDAR_ID ?? "";
-  return calendarId === timeblockId ? "time_block" : "real";
-};
-
-const mapCalendarEntry = (entry: calendar_v3.Schema$CalendarListEntry) => {
-  const calendarId = entry.id ?? "";
-  return {
-    calendar_id: calendarId,
-    calendar_name: entry.summary ?? "",
-    access_role: entry.accessRole ?? "",
-    calendar_type: resolveCalendarType(calendarId),
-  };
-};
-
 const listAllCalendars = async (
   calendar: ReturnType<typeof google.calendar>
 ) => {
@@ -86,6 +86,21 @@ const listAllCalendars = async (
   } while (pageToken);
 
   return calendars;
+};
+
+const resolveCalendarType = (calendarId: string) => {
+  const timeblockId = process.env.TIMEBLOCK_CALENDAR_ID ?? "";
+  return calendarId === timeblockId ? "time_block" : "real";
+};
+
+const normalizeCalendar = (entry: calendar_v3.Schema$CalendarListEntry) => {
+  const calendarId = entry.id ?? "";
+  return {
+    calendar_id: calendarId,
+    calendar_name: entry.summary ?? "",
+    access_role: entry.accessRole ?? "",
+    calendar_type: resolveCalendarType(calendarId),
+  };
 };
 
 export async function POST(req: NextRequest) {
@@ -114,18 +129,74 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const payload = calendars
-    .map(mapCalendarEntry)
+  const normalizedCalendars = calendars
+    .map(normalizeCalendar)
     .filter((entry) => entry.calendar_id);
+  const calendarIds = normalizedCalendars.map((entry) => entry.calendar_id);
+
+  let existingRows: CalendarSyncExistingRow[] = [];
+
+  if (calendarIds.length > 0) {
+    try {
+      const supabase = getSupabaseClient(getSyncSchema());
+      const { data, error } = await supabase
+        .from("calendar_sync_state")
+        .select("calendar_id, calendar_role, sync_enabled")
+        .in("calendar_id", calendarIds);
+
+      if (error) {
+        throw error;
+      }
+
+      existingRows = (data ?? []) as CalendarSyncExistingRow[];
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error: "Failed to read existing calendar sync state from Supabase.",
+          detail: error instanceof Error ? error.message : "Unknown error",
+        },
+        { status: 500 }
+      );
+    }
+  }
+
+  const existingRowsById = new Map(
+    existingRows.map((row) => [row.calendar_id, row])
+  );
+
+  const newRows = normalizedCalendars.filter(
+    (calendar) => !existingRowsById.has(calendar.calendar_id)
+  );
+  const existingUpdates = normalizedCalendars.filter((calendar) =>
+    existingRowsById.has(calendar.calendar_id)
+  );
 
   try {
-    const supabase = getSupabaseClient();
-    const { error } = await supabase
-      .from("calendar_sync_state")
-      .upsert(payload, { onConflict: "calendar_id" });
+    const supabase = getSupabaseClient(getSyncSchema());
 
-    if (error) {
-      throw error;
+    const inserts = newRows.map((calendar) => ({
+      ...calendar,
+      calendar_role: DEFAULT_CALENDAR_ROLE,
+      sync_enabled: DEFAULT_SYNC_ENABLED,
+    }));
+
+    const updates = existingUpdates.map((calendar) => ({
+      calendar_id: calendar.calendar_id,
+      calendar_name: calendar.calendar_name,
+      access_role: calendar.access_role,
+      calendar_type: calendar.calendar_type,
+    }));
+
+    const upsertPayload = [...updates, ...inserts];
+
+    if (upsertPayload.length > 0) {
+      const { error } = await supabase
+        .from("calendar_sync_state")
+        .upsert(upsertPayload, { onConflict: "calendar_id" });
+
+      if (error) {
+        throw error;
+      }
     }
   } catch (error) {
     return NextResponse.json(
@@ -137,7 +208,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const responseCalendars = normalizedCalendars.map((calendar) => {
+    const existing = existingRowsById.get(calendar.calendar_id);
+    return {
+      ...calendar,
+      calendar_role: existing?.calendar_role ?? DEFAULT_CALENDAR_ROLE,
+      sync_enabled: existing?.sync_enabled ?? DEFAULT_SYNC_ENABLED,
+    };
+  });
+
   return NextResponse.json({
-    calendars: payload,
+    calendars: responseCalendars,
   });
 }
