@@ -23,11 +23,16 @@ const sanitizeReturnTo = (returnTo: string, fallback: string) => {
 const getSupabaseClient = () => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const schema = process.env.SUPABASE_TOKENS_SCHEMA ?? "public";
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Missing Supabase configuration.");
   }
-  return createClient(supabaseUrl, serviceRoleKey);
+  return createClient(supabaseUrl, serviceRoleKey, {
+    db: { schema },
+  });
 };
+
+const getTokensSchema = () => process.env.SUPABASE_TOKENS_SCHEMA ?? "public";
 
 const getOwnerFromIdToken = (idToken: string) => {
   const [, payload] = idToken.split(".");
@@ -137,6 +142,8 @@ export async function GET(req: Request) {
   }
 
   const supabase = getSupabaseClient();
+  const tokensSchema = getTokensSchema();
+  console.info("google_oauth_tokens_lookup", { schema: tokensSchema });
   const { data: existingToken, error: selectError } = await supabase
     .from("google_oauth_tokens")
     .select("id")
@@ -145,13 +152,30 @@ export async function GET(req: Request) {
     .maybeSingle();
 
   if (selectError) {
+    console.error("google_oauth_token_lookup_failed", {
+      schema: tokensSchema,
+      message: selectError.message ?? null,
+      details: selectError.details ?? null,
+      hint: selectError.hint ?? null,
+      code: selectError.code ?? null,
+    });
     return NextResponse.json(
-      { error: "Unable to check existing token state." },
+      {
+        error: "Unable to check existing token state.",
+        detail: selectError.message ?? null,
+        hint: selectError.hint ?? null,
+        code: selectError.code ?? null,
+      },
       { status: 500 }
     );
   }
 
   if (existingToken?.id) {
+    console.info("google_oauth_token_update_attempt", {
+      schema: tokensSchema,
+      ownerKey,
+      tokenId: existingToken.id,
+    });
     const { error: updateError } = await supabase
       .from("google_oauth_tokens")
       .update({
@@ -163,12 +187,33 @@ export async function GET(req: Request) {
       .eq("id", existingToken.id);
 
     if (updateError) {
+      console.error("google_oauth_token_update_failed", {
+        schema: tokensSchema,
+        message: updateError.message ?? null,
+        details: updateError.details ?? null,
+        hint: updateError.hint ?? null,
+        code: updateError.code ?? null,
+      });
       return NextResponse.json(
-        { error: "Unable to update refresh token." },
+        {
+          error: "Unable to update refresh token.",
+          detail: updateError.message ?? null,
+          hint: updateError.hint ?? null,
+          code: updateError.code ?? null,
+        },
         { status: 500 }
       );
     }
+    console.info("google_oauth_token_update_succeeded", {
+      schema: tokensSchema,
+      ownerKey,
+      tokenId: existingToken.id,
+    });
   } else {
+    console.info("google_oauth_token_insert_attempt", {
+      schema: tokensSchema,
+      ownerKey,
+    });
     const { error: insertError } = await supabase
       .from("google_oauth_tokens")
       .insert({
@@ -180,11 +225,27 @@ export async function GET(req: Request) {
       });
 
     if (insertError) {
+      console.error("google_oauth_token_insert_failed", {
+        schema: tokensSchema,
+        message: insertError.message ?? null,
+        details: insertError.details ?? null,
+        hint: insertError.hint ?? null,
+        code: insertError.code ?? null,
+      });
       return NextResponse.json(
-        { error: "Unable to store refresh token." },
+        {
+          error: "Unable to store refresh token.",
+          detail: insertError.message ?? null,
+          hint: insertError.hint ?? null,
+          code: insertError.code ?? null,
+        },
         { status: 500 }
       );
     }
+    console.info("google_oauth_token_insert_succeeded", {
+      schema: tokensSchema,
+      ownerKey,
+    });
   }
 
   const decodedState = state ? decodeURIComponent(state) : "";

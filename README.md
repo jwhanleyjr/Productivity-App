@@ -24,6 +24,48 @@
 - `GET /api/google/smoke-test` uses the refresh token to list calendars and task
   lists.
 
+## Supabase setup
+
+Create the `google_oauth_tokens` table before testing OAuth locally or in
+production. The API routes use the Supabase service role key and default the
+client schema to `SUPABASE_TOKENS_SCHEMA` (defaults to `public`), so the table
+must exist in that schema.
+
+```sql
+create table if not exists public.google_oauth_tokens (
+  id uuid primary key default gen_random_uuid(),
+  provider text not null,
+  owner_key text not null,
+  refresh_token text not null,
+  scope text,
+  token_type text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create unique index if not exists google_oauth_tokens_provider_owner_key_idx
+  on public.google_oauth_tokens (provider, owner_key);
+```
+
+If you store OAuth data in a dedicated schema (for example `private`), set the
+environment variable below and create the table in that schema:
+
+```
+SUPABASE_TOKENS_SCHEMA=private
+```
+
+### OAuth token troubleshooting
+
+If `/api/auth/google/callback` returns `Unable to check existing token state.`
+and no rows are inserted:
+
+1. Confirm the deployment environment has `SUPABASE_TOKENS_SCHEMA` set to the
+   schema that contains `google_oauth_tokens` (for example `private`).
+2. Verify `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` match the project that
+   owns the table.
+3. Check the Supabase logs for the `google_oauth_token_*` entries to see the
+   precise error and schema being used.
+
 ## Deploying on Vercel (Google OAuth)
 
 > Note: This is a Next.js app. In Vercel, set the Framework Preset to **Next.js**
@@ -49,6 +91,8 @@
    - `GOOGLE_REFRESH_TOKEN` (optional, required for `/api/google/smoke-test`)
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY` (server-side only, keep private)
+   - `SUPABASE_TOKENS_SCHEMA` (optional, set to `private` if the table lives in
+     that schema)
 5. For **Preview** deployments, keep Google OAuth configured only for the
    production redirect URI (wildcards are not supported). The app handles
    previews by:
