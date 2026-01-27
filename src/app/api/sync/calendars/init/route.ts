@@ -88,11 +88,20 @@ const listAllCalendars = async (
   return calendars;
 };
 
-const normalizeCalendar = (entry: calendar_v3.Schema$CalendarListEntry) => ({
-  calendar_id: entry.id ?? "",
-  calendar_name: entry.summary ?? "",
-  access_role: entry.accessRole ?? "",
-});
+const resolveCalendarType = (calendarId: string) => {
+  const timeblockId = process.env.TIMEBLOCK_CALENDAR_ID ?? "";
+  return calendarId === timeblockId ? "time_block" : "real";
+};
+
+const normalizeCalendar = (entry: calendar_v3.Schema$CalendarListEntry) => {
+  const calendarId = entry.id ?? "";
+  return {
+    calendar_id: calendarId,
+    calendar_name: entry.summary ?? "",
+    access_role: entry.accessRole ?? "",
+    calendar_type: resolveCalendarType(calendarId),
+  };
+};
 
 export async function POST(req: NextRequest) {
   const ownerKey = req.cookies.get(OWNER_COOKIE_NAME)?.value ?? "";
@@ -175,6 +184,7 @@ export async function POST(req: NextRequest) {
       calendar_id: calendar.calendar_id,
       calendar_name: calendar.calendar_name,
       access_role: calendar.access_role,
+      calendar_type: calendar.calendar_type,
     }));
 
     const upsertPayload = [...updates, ...inserts];
