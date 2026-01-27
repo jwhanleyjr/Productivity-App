@@ -18,6 +18,12 @@ type CalendarSyncStateRow = {
   sync_enabled: boolean | null;
 };
 
+type CalendarSyncExistingRow = {
+  calendar_id: string;
+  calendar_role: CalendarSyncStateRow["calendar_role"];
+  sync_enabled: CalendarSyncStateRow["sync_enabled"];
+};
+
 const getSupabaseClient = () => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -120,7 +126,7 @@ export async function POST(req: NextRequest) {
     .filter((entry) => entry.calendar_id);
   const calendarIds = normalizedCalendars.map((entry) => entry.calendar_id);
 
-  let existingRows: CalendarSyncStateRow[] = [];
+  let existingRows: CalendarSyncExistingRow[] = [];
 
   if (calendarIds.length > 0) {
     try {
@@ -134,7 +140,7 @@ export async function POST(req: NextRequest) {
         throw error;
       }
 
-      existingRows = data ?? [];
+      existingRows = (data ?? []) as CalendarSyncExistingRow[];
     } catch (error) {
       return NextResponse.json(
         {
