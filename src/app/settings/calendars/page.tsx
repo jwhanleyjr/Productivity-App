@@ -40,6 +40,7 @@ const normalizeCalendars = (rows: CalendarRow[]) =>
 export default function CalendarSettingsPage() {
   const [calendars, setCalendars] = useState<CalendarRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [initializing, setInitializing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -67,6 +68,28 @@ export default function CalendarSettingsPage() {
       setCalendars([]);
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  const initializeCalendars = useCallback(async () => {
+    setInitializing(true);
+    setError(null);
+    setSuccess(false);
+
+    try {
+      const response = await fetch("/api/sync/calendars/init", {
+        method: "POST",
+      });
+      const payload = (await response.json()) as CalendarResponse;
+      if (!response.ok) {
+        setError(payload.error ?? "Unable to initialize calendars.");
+        return;
+      }
+      setCalendars(normalizeCalendars(payload.calendars ?? []));
+    } catch (err) {
+      setError("Unable to initialize calendars.");
+    } finally {
+      setInitializing(false);
     }
   }, []);
 
@@ -177,28 +200,42 @@ export default function CalendarSettingsPage() {
           <button
             type="button"
             onClick={loadCalendars}
-            disabled={loading}
+            disabled={loading || initializing}
             style={{
               padding: "0.45rem 0.9rem",
               borderRadius: "0.5rem",
               border: "1px solid #d1d5db",
               background: "#fff",
-              cursor: loading ? "not-allowed" : "pointer",
+              cursor: loading || initializing ? "not-allowed" : "pointer",
             }}
           >
             Refresh list
           </button>
           <button
             type="button"
+            onClick={initializeCalendars}
+            disabled={loading || initializing}
+            style={{
+              padding: "0.45rem 0.9rem",
+              borderRadius: "0.5rem",
+              border: "1px solid #d1d5db",
+              background: "#fff",
+              cursor: loading || initializing ? "not-allowed" : "pointer",
+            }}
+          >
+            {initializing ? "Initializing..." : "Initialize calendars"}
+          </button>
+          <button
+            type="button"
             onClick={handleSave}
-            disabled={saving || loading || calendars.length === 0}
+            disabled={saving || loading || initializing || calendars.length === 0}
             style={{
               padding: "0.45rem 1.2rem",
               borderRadius: "0.5rem",
               border: "1px solid #111827",
               background: "#111827",
               color: "#fff",
-              cursor: saving ? "not-allowed" : "pointer",
+              cursor: saving || initializing ? "not-allowed" : "pointer",
             }}
           >
             {saving ? "Saving..." : "Save changes"}
@@ -213,10 +250,26 @@ export default function CalendarSettingsPage() {
         <div style={{ marginTop: "1rem", color: "#047857" }}>Saved</div>
       ) : null}
 
-      {loading ? (
+      {loading || initializing ? (
         <p style={{ marginTop: "1.5rem" }}>Loading calendars...</p>
       ) : calendars.length === 0 ? (
-        <p style={{ marginTop: "1.5rem" }}>No calendars found.</p>
+        <div style={{ marginTop: "1.5rem" }}>
+          <p>No calendars found.</p>
+          <button
+            type="button"
+            onClick={initializeCalendars}
+            style={{
+              marginTop: "0.75rem",
+              padding: "0.45rem 0.9rem",
+              borderRadius: "0.5rem",
+              border: "1px solid #d1d5db",
+              background: "#fff",
+              cursor: "pointer",
+            }}
+          >
+            Initialize calendars
+          </button>
+        </div>
       ) : (
         <div
           style={{
