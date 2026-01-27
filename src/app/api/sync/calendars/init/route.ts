@@ -9,6 +9,7 @@ export const runtime = "nodejs";
 const OWNER_COOKIE_NAME = "google_owner_key";
 const DEFAULT_CALENDAR_ROLE = "ignore";
 const DEFAULT_SYNC_ENABLED = false;
+const DEFAULT_CALENDAR_TYPE = "real";
 
 type CalendarSyncStateRow = {
   calendar_id: string;
@@ -24,10 +25,10 @@ type CalendarSyncExistingRow = {
   sync_enabled: CalendarSyncStateRow["sync_enabled"];
 };
 
-const getSupabaseClient = (schema: string) => {
+const getSupabaseClient = (schemaName: string = getSyncSchema()) => {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const schema = process.env.SUPABASE_SYNC_SCHEMA ?? "public";
+  const schema = schemaName;
 
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error("Missing Supabase configuration.");
@@ -130,7 +131,7 @@ export async function POST(req: NextRequest) {
 
   if (calendarIds.length > 0) {
     try {
-      const supabase = getSupabaseClient();
+      const supabase = getSupabaseClient(getSyncSchema());
       const { data, error } = await supabase
         .from("calendar_sync_state")
         .select("calendar_id, calendar_role, sync_enabled")
@@ -164,12 +165,13 @@ export async function POST(req: NextRequest) {
   );
 
   try {
-    const supabase = getSupabaseClient();
+    const supabase = getSupabaseClient(getSyncSchema());
 
     if (newRows.length > 0) {
       const { error } = await supabase.from("calendar_sync_state").insert(
         newRows.map((calendar) => ({
           ...calendar,
+          calendar_type: DEFAULT_CALENDAR_TYPE,
           calendar_role: DEFAULT_CALENDAR_ROLE,
           sync_enabled: DEFAULT_SYNC_ENABLED,
         }))
