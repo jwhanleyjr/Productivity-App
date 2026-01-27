@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { google } from "googleapis";
+import type { calendar_v3 } from "googleapis";
 import { createClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
@@ -59,9 +60,7 @@ const resolveCalendarType = (calendarId: string) => {
   return calendarId === timeblockId ? "time_block" : "real";
 };
 
-const mapCalendarEntry = (
-  entry: google.calendar_v3.Schema$CalendarListEntry
-) => {
+const mapCalendarEntry = (entry: calendar_v3.Schema$CalendarListEntry) => {
   const calendarId = entry.id ?? "";
   return {
     calendar_id: calendarId,
@@ -74,7 +73,7 @@ const mapCalendarEntry = (
 const listAllCalendars = async (
   calendar: ReturnType<typeof google.calendar>
 ) => {
-  const calendars: google.calendar_v3.Schema$CalendarListEntry[] = [];
+  const calendars: calendar_v3.Schema$CalendarListEntry[] = [];
   let pageToken: string | undefined;
 
   do {
@@ -99,7 +98,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let calendars: google.calendar_v3.Schema$CalendarListEntry[] = [];
+  let calendars: calendar_v3.Schema$CalendarListEntry[] = [];
 
   try {
     const oauth2Client = await getGoogleOAuthClient(ownerKey);
