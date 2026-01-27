@@ -204,6 +204,11 @@ export async function GET(req: Request) {
         { status: 500 }
       );
     }
+    console.info("google_oauth_token_update_succeeded", {
+      schema: tokensSchema,
+      ownerKey,
+      tokenId: existingToken.id,
+    });
   } else {
     console.info("google_oauth_token_insert_attempt", {
       schema: tokensSchema,
@@ -237,6 +242,10 @@ export async function GET(req: Request) {
         { status: 500 }
       );
     }
+    console.info("google_oauth_token_insert_succeeded", {
+      schema: tokensSchema,
+      ownerKey,
+    });
   }
 
   const decodedState = state ? decodeURIComponent(state) : "";
