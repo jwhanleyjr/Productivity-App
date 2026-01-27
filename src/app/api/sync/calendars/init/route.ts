@@ -165,24 +165,24 @@ export async function POST(req: NextRequest) {
   try {
     const supabase = getSupabaseClient(getSyncSchema());
 
-    if (newRows.length > 0) {
-      const { error } = await supabase.from("calendar_sync_state").insert(
-        newRows.map((calendar) => ({
-          ...calendar,
-          calendar_role: DEFAULT_CALENDAR_ROLE,
-          sync_enabled: DEFAULT_SYNC_ENABLED,
-        }))
-      );
+    const inserts = newRows.map((calendar) => ({
+      ...calendar,
+      calendar_role: DEFAULT_CALENDAR_ROLE,
+      sync_enabled: DEFAULT_SYNC_ENABLED,
+    }));
 
-      if (error) {
-        throw error;
-      }
-    }
+    const updates = existingUpdates.map((calendar) => ({
+      calendar_id: calendar.calendar_id,
+      calendar_name: calendar.calendar_name,
+      access_role: calendar.access_role,
+    }));
 
-    if (existingUpdates.length > 0) {
+    const upsertPayload = [...updates, ...inserts];
+
+    if (upsertPayload.length > 0) {
       const { error } = await supabase
         .from("calendar_sync_state")
-        .upsert(existingUpdates, { onConflict: "calendar_id" });
+        .upsert(upsertPayload, { onConflict: "calendar_id" });
 
       if (error) {
         throw error;
