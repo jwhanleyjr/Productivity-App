@@ -18,6 +18,20 @@ type CalendarSettingsPersist = {
   calendar_id: string;
   calendar_role: CalendarSettingsUpdate["calendar_role"];
   sync_enabled: boolean;
+  calendar_type: "real" | "time_block";
+};
+
+type CalendarSyncStateRow = {
+  calendar_id: string;
+  calendar_role: CalendarSettingsUpdate["calendar_role"];
+  sync_enabled: boolean | null;
+  calendar_type: "real" | "time_block" | null;
+};
+
+type TimeBlockRow = {
+  calendar_id: string;
+  sync_enabled: boolean | null;
+  calendar_type: "real" | "time_block" | null;
 };
 
 const getSupabaseClient = () => {
@@ -45,6 +59,25 @@ const fetchCalendars = async (supabase: ReturnType<typeof getSupabaseClient>) =>
   }
 
   return data ?? [];
+};
+
+const getErrorMessage = (error: unknown) => {
+  if (
+    error &&
+    typeof error === "object" &&
+    "message" in error &&
+    typeof (error as { message?: unknown }).message === "string"
+  ) {
+    return (error as { message: string }).message;
+  }
+
+  return "Unknown error";
+};
+
+const getCalendarType = (
+  role: CalendarSettingsUpdate["calendar_role"]
+): CalendarSettingsPersist["calendar_type"] => {
+  return role === "time_block" ? "time_block" : "real";
 };
 
 const isValidCalendarRole = (
@@ -135,7 +168,7 @@ export async function POST(request: Request) {
     const updateIds = body.updates.map((update) => update.calendar_id);
     const { data: existingRows, error } = await supabase
       .from("calendar_sync_state")
-      .select("calendar_id, calendar_role, sync_enabled")
+      .select("calendar_id, calendar_role, sync_enabled, calendar_type")
       .in("calendar_id", updateIds);
 
     if (error) {
@@ -143,7 +176,10 @@ export async function POST(request: Request) {
     }
 
     const existingById = new Map(
-      (existingRows ?? []).map((row) => [row.calendar_id, row])
+      (existingRows ?? []).map((row: CalendarSyncStateRow) => [
+        row.calendar_id,
+        row,
+      ])
     );
 
     const unknownIds = updateIds.filter((id) => !existingById.has(id));
@@ -165,11 +201,14 @@ export async function POST(request: Request) {
         update.sync_enabled ?? existing?.sync_enabled ?? false;
       const enforcedSyncEnabled =
         update.calendar_role === "time_block" ? true : baseSyncEnabled;
+      const calendarType =
+        existing?.calendar_type ?? getCalendarType(update.calendar_role);
 
       return {
         calendar_id: update.calendar_id,
         calendar_role: update.calendar_role,
         sync_enabled: enforcedSyncEnabled,
+        calendar_type: calendarType,
       };
     });
 
@@ -177,20 +216,24 @@ export async function POST(request: Request) {
       const requestedId = requestedTimeBlocks[0].calendar_id;
       const { data: timeBlockRows, error: timeBlockError } = await supabase
         .from("calendar_sync_state")
-        .select("calendar_id, sync_enabled")
+        .select("calendar_id, sync_enabled, calendar_type")
         .eq("calendar_role", "time_block");
 
       if (timeBlockError) {
         throw timeBlockError;
       }
 
-      const autoClearUpdates: CalendarSettingsPersist[] = (timeBlockRows ?? [])
+      const autoClearUpdates: CalendarSettingsPersist[] = (
+        timeBlockRows as TimeBlockRow[] | null
+      ?? [])
         .filter((row) => row.calendar_id !== requestedId)
         .filter((row) => !updateMap.has(row.calendar_id))
         .map((row) => ({
           calendar_id: row.calendar_id,
           calendar_role: row.sync_enabled ? "real" : "ignore",
           sync_enabled: row.sync_enabled ?? false,
+          calendar_type:
+            row.calendar_type ?? getCalendarType(row.sync_enabled ? "real" : "ignore"),
         }));
 
       updatedRows.push(...autoClearUpdates);
@@ -212,7 +255,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error: "Failed to update calendar settings.",
-        detail: error instanceof Error ? error.message : "Unknown error",
+        detail: getErrorMessage(error),
       },
       { status: 500 }
     );
