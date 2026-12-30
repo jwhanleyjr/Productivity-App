@@ -44,6 +44,17 @@ export default function Dashboard(){
  const [clock,tick]=useState(0);
  const [version,reload]=useState(0);
  const [saving,setSaving]=useState("");
+ const [donorStatus,setDonorStatus]=useState("");
+ async function checkDonors(){
+   setDonorStatus("Checking…");
+   try {
+     const response=await fetch("/api/donors/status",{cache:"no-store"});
+     if(response.status===401){setDonorStatus("Sign in again to check the connection.");return;}
+     const result=await response.json();
+     setDonorStatus(response.ok && result.status==="connected" ? "Connected · weekly call queue readable" :
+       result.status==="pending" ? "Pending · donor key not configured" : "Unable to verify donor access.");
+   } catch {setDonorStatus("Connection check failed. Try again.");}
+ }
  const [notice,notify]=useState("");
  const revision=useRef(0);
  const lock=useRef(false);
@@ -136,7 +147,10 @@ export default function Dashboard(){
  {feed?.warnings.filter(w=>!mailLimits.includes(w)).map((w,i)=><aside key={i}>{w} · <button onClick={()=>visit("Settings")}>Connections</button></aside>)}
  {tab==="Settings"?<section><h2>Connections</h2>{feed?.sources.map(s=><p key={s.email}>{s.name} · {s.email}</p>)}
  <p><a href="/api/auth/google/start">Connect personal Google</a></p><p><a href="/api/auth/google/start?link=ministry">Link ministry Google</a></p>
- <p><a href="/settings/calendars">Calendar settings ↗</a></p><form method="post" action="/api/auth/session"><button>Sign out</button></form></section>
+ <p><a href="/settings/calendars">Calendar settings ↗</a></p><h2>Donor Engagement</h2>
+ <p><button type="button" disabled={donorStatus==="Checking…"} onClick={checkDonors}>Test donor connection</button></p>
+ <p role="status">{donorStatus}</p>
+ <form method="post" action="/api/auth/session"><button>Sign out</button></form></section>
  :upcoming[tab]?<><section><header><h2>{tab==="6×6"?"Six-week planning":tab==="Nutrition"?"Meal & health journal":"Donor engagement"}</h2><Pending/></header><p>{upcoming[tab]}</p>
  {tab==="Nutrition"&&<div className="goals">{["Meals & recipes","Daily Dozen","21 Tweaks","Weekly weight & BMI"].map(x=><div key={x}>{x} · —</div>)}</div>}</section>{tab==="6×6"&&six}</>
  :!feed?busy?<p>Checking both accounts…</p>:null:
