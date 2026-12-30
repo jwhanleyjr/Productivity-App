@@ -151,15 +151,15 @@ export default function Dashboard(){
  <button onClick={()=>visit("Tasks")}>{feed.tasks.length} open tasks ↗</button>
  <button onClick={()=>visit("Inbox")}>{feed.mail.length} possible replies</button></div>
  {minutes>0&&<div className="ring" style={{background:"conic-gradient(#ffddb9 "+(current?100*(stop-clock)/(stop-Date.parse(current.start)):100)+"%,#ffffff33 0)"}}><div><strong>{minutes} min</strong>{current?"remaining":"until start"}</div></div>}</section>
- <section className="sage"><header><h2>Donors to call this week</h2><Pending/></header>
- <p>Weekly assignments and call progress will appear here once Donor Engagement is connected.</p>
- <button onClick={()=>visit("Donors")}>Preview donors ↗</button></section>
  {priorities}{six}{replies}</div>
  <div><section><header><h2>Time Blocking</h2><a href="/settings/calendars">Settings ↗</a></header>
  {!events.length&&<p>No events loaded.</p>}
  {events.map((e,i)=><div key={i} className={"slot "+(active.includes(e)?"live":e.end.length>10&&Date.parse(e.end)<=clock?"past":"")}>
  <span>{e.start.length===10?"All day":time(e.start)}</span>
  <div className={e.model?"model":"fixed"}>{e.title}<small>{e.sources.join(" + ")} · {e.allowed?"Tasks allowed":e.model?"Protected":"Commitment"}</small></div></div>)}</section>
+ <section className="calls"><header><h2>Donors to call this week</h2><Pending/></header>
+ <p>Weekly assignments and call progress will appear here once Donor Engagement is connected.</p>
+ <button onClick={()=>visit("Donors")}>Preview donors ↗</button></section>
  <section className="sage"><header><h2>Nutrition</h2><Pending/></header>
  <p>Daily Dozen · Meal log · Weekly weight & BMI</p><button onClick={()=>visit("Nutrition")}>Preview nutrition ↗</button></section>
  </div></div>:tab==="Inbox"?replies:<>{priorities}<section><h2>Open tasks · {tasks.length}</h2>
