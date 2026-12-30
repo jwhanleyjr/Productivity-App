@@ -22,9 +22,9 @@ export const hash=(v:string)=>createHash("sha256").update(v).digest("hex");
 export const cookie={secure:true,httpOnly:true,sameSite:"lax" as const,path:"/"};
 export const sid="__Host-daybook";
 export function digest(r:NextRequest){return hash(origin()+":"+ (r.cookies.get(sid)?.value||""))}
-export async function session(r:NextRequest){
+export async function session(r:NextRequest, connection?:ReturnType<typeof db>){
  if(!r.cookies.has(sid)) return null;
- const {data,error}=await db().from("daybook_sessions").select("user_id").eq("digest",digest(r)).gt("expires_at",new Date().toISOString()).maybeSingle();
+ const {data,error}=await (connection??db()).from("daybook_sessions").select("user_id").eq("digest",digest(r)).gt("expires_at",new Date().toISOString()).maybeSingle();
  if(error) throw Error();
  return data?.user_id as string|undefined;
 }

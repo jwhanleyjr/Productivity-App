@@ -37,7 +37,8 @@ export async function callback(r:NextRequest){
  const link=mode==="link";
  const email=link?secondary:owner;
  stage="owner_session";
- const linkedUser=link?await session(r):null;
+ const s=db();
+ const linkedUser=link?await session(r,s):null;
  if(!email||(!linkedUser&&link))return problem(403);
  const auth=oauth();
  stage="google_exchange";
@@ -50,20 +51,24 @@ export async function callback(r:NextRequest){
  if(claims.email?.toLowerCase()!==email){stage="account_selection";return problem(403)}
  if((claims as {nonce?:string}).nonce!==nonce){stage="nonce";return problem(403)}
  stage="owner_lookup";
- const s=db();
+
+ // Sessions have a foreign key to the sole Daybook owner. Only personal login may bootstrap it.
+ let uid=linkedUser;
+ if(link){
+   if(!uid)return problem(403);
+ }else{
  const row=await s.from("daybook_owner").select("user_id").maybeSingle();
  if(row.error)throw Error();
- let uid=row.data?.user_id;
+ uid=row.data?.user_id;
  if(!uid){
- if(link)return problem(403);
  stage="owner_create";
  const result=await s.auth.admin.createUser({email,email_confirm:true});
  if(result.error||!result.data.user)throw Error();
  uid=result.data.user.id;
  if((await s.from("daybook_owner").insert({user_id:uid})).error)throw Error();
  }
- stage="owner_check";
- if(link&&uid!==linkedUser)return problem(403);
+ }
+ if(!uid)return problem(403);
  stage="account_save";
  const account=await s.from("google_accounts").upsert({user_id:uid,google_sub:claims.sub,email,scopes:(tokens.scope||"").split(" "),revoked_at:null},{onConflict:"google_sub"}).select("id").single();
  if(account.error||!account.data)throw Error();
