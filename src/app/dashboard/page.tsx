@@ -17,7 +17,7 @@ type TaskItem = {
 };
 
 type DataResponse = {
-  ok: boolean;
+  ok: boolean; accounts: string[];
   events: EventItem[];
   tasks: TaskItem[];
   tasklist: { id: string | null | undefined; title: string | null | undefined } | null;
@@ -75,8 +75,10 @@ export default function DashboardPage() {
         </a>
       </header>
       <p>
-        Need to connect?{" "}
-        <a href="/auth/connect">Connect Google</a>
+        {data?.accounts.join(" · ")}{" "}
+        <a href="/auth/connect">Connect personal Google</a>{" "}
+        {data && <a href="/api/auth/google/start?link=ministry">Link ministry Google</a>}
+        {data && <form method="post" action="/api/auth/session"><button>Sign out</button></form>}
       </p>
       {error ? (
         <p style={{ color: "#b00020" }}>{error}</p>
