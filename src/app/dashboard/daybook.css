@@ -52,3 +52,11 @@
 .book .doneTask{background:#e4efdc;white-space:nowrap}
 .book .result{position:sticky;top:6px;z-index:2;background:#f2f8eb;box-shadow:0 2px 8px #1232}
 @media(max-width:560px){.book .taskrow{flex-wrap:wrap}.book .taskrow .grow{flex-basis:74%}.book .doneTask{order:2;margin-left:auto}}
+
+.book .calls progress{width:100%;accent-color:var(--ink);height:10px}
+.book .calls p{margin:8px 0}
+.book .donorRow{border-top:1px solid var(--line);padding:13px 0;overflow-wrap:anywhere;font-size:14px}
+.book .donorRow summary{font-weight:650;color:var(--ink);cursor:pointer;font-size:16px;padding:5px 0}
+.book .donorRow details[open]{padding-bottom:10px}
+.book .donorRow a{display:inline-block;padding:5px 0}
+.book .gift{display:flex;justify-content:space-between;max-width:320px;padding:3px 0}

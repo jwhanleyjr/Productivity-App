@@ -1,6 +1,7 @@
 "use client";
 import {useState,useEffect,useRef} from "react";
 import "./daybook.css";
+import Calls from "./Calls";
 type Feed={
  day:string;sources:{name:string,email:string}[];warnings:string[];
  events:{start:string,end:string,title:string,model:boolean,allowed:boolean,sources:string[]}[];
@@ -15,7 +16,6 @@ const zone="America/Santo_Domingo";
 const goals=["Close year-end accounts","Thank 30 donor families","Submit CONANI reports","Host a leadership briefing","Fund Grove windows","Publish Moodle Unit 3"];
 const tabs=["Today","Tasks","Inbox","6×6","Donors","Nutrition"];
 const upcoming:Record<string,string>={
- "Donors":"Weekly calls, giving history, prospects and household details will appear here.",
  "Nutrition":"Meal logging, Daily Dozen progress, weekly weigh-ins and BMI will appear here.",
  "6×6":"Six priorities for six weeks. Editing, milestones and progress tracking are coming later."
 };
@@ -151,6 +151,7 @@ export default function Dashboard(){
  <p><button type="button" disabled={donorStatus==="Checking…"} onClick={checkDonors}>Test donor connection</button></p>
  <p role="status">{donorStatus}</p>
  <form method="post" action="/api/auth/session"><button>Sign out</button></form></section>
+ :tab==="Donors"?<Calls version={version}/>
  :upcoming[tab]?<><section><header><h2>{tab==="6×6"?"Six-week planning":tab==="Nutrition"?"Meal & health journal":"Donor engagement"}</h2><Pending/></header><p>{upcoming[tab]}</p>
  {tab==="Nutrition"&&<div className="goals">{["Meals & recipes","Daily Dozen","21 Tweaks","Weekly weight & BMI"].map(x=><div key={x}>{x} · —</div>)}</div>}</section>{tab==="6×6"&&six}</>
  :!feed?busy?<p>Checking both accounts…</p>:null:
@@ -171,9 +172,7 @@ export default function Dashboard(){
  {events.map((e,i)=><div key={i} className={"slot "+(active.includes(e)?"live":e.end.length>10&&Date.parse(e.end)<=clock?"past":"")}>
  <span>{e.start.length===10?"All day":time(e.start)}</span>
  <div className={e.model?"model":"fixed"}>{e.title}<small>{e.sources.join(" + ")} · {e.allowed?"Tasks allowed":e.model?"Protected":"Commitment"}</small></div></div>)}</section>
- <section className="calls"><header><h2>Donors to call this week</h2><Pending/></header>
- <p>Weekly assignments and call progress will appear here once Donor Engagement is connected.</p>
- <button onClick={()=>visit("Donors")}>Preview donors ↗</button></section>
+ <Calls version={version} open={()=>visit("Donors")}/>
  <section className="sage"><header><h2>Nutrition</h2><Pending/></header>
  <p>Daily Dozen · Meal log · Weekly weight & BMI</p><button onClick={()=>visit("Nutrition")}>Preview nutrition ↗</button></section>
  </div></div>:tab==="Inbox"?replies:<>{priorities}<section><h2>Open tasks · {tasks.length}</h2>
