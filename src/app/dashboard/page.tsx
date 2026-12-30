@@ -1,11 +1,11 @@
 "use client";
-import {useState,useEffect} from "react";
+import {useState,useEffect,useRef} from "react";
 import "./daybook.css";
 type Feed={
  day:string;sources:{name:string,email:string}[];warnings:string[];
  events:{start:string,end:string,title:string,model:boolean,allowed:boolean,sources:string[]}[];
  mail:{url:string,priority:number,from:string,subject:string,source:string}[];
- tasks:{id:string,title:string,parent:string,list:string,due:string,source:string}[];
+ tasks:{id:string,title:string,hasChildren:boolean,parent:string,list:string,due:string,source:string}[];
 };
 function time(v:string){
  return new Date(v).toLocaleTimeString("en-US",{timeZone:"America/Santo_Domingo",hour:"numeric",minute:"2-digit"});
@@ -43,6 +43,34 @@ export default function Dashboard(){
  const [pins,pin]=useState<string[]>([]);
  const [clock,tick]=useState(0);
  const [version,reload]=useState(0);
+ const [saving,setSaving]=useState("");
+ const [notice,notify]=useState("");
+ const revision=useRef(0);
+ const lock=useRef(false);
+ async function complete(t:Feed["tasks"][number]){
+   if(lock.current||t.hasChildren||!window.confirm("Mark this task complete in Google Tasks?\n\n"+t.title+"\n"+t.source+" · "+t.list))return;
+   lock.current=true;
+   setSaving(t.id);
+   notify("");
+   try{
+     const res=await fetch("/api/tasks/complete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:t.id})});
+     const result=await res.json();
+     if(!res.ok||result.completed!==true||result.id!==t.id)throw Error();
+     revision.current++;
+     set(old=>old?{...old,tasks:old.tasks.filter(x=>x.id!==t.id)}:old);
+     pin(ids=>ids.filter(id=>id!==t.id));
+     notify("Completed in "+t.source+" · "+t.list+": "+t.title);
+   }catch{
+     notify("Could not confirm completion. Refresh to check Google Tasks before retrying.");
+   }finally{
+     lock.current=false;setSaving("");
+   }
+ }
+ function control(t:Feed["tasks"][number]){
+   return <button className="doneTask" disabled={!!saving||t.hasChildren}
+     aria-label={t.hasChildren?"Finish subtasks first":"Complete "+t.title}
+     onClick={()=>complete(t)}>{saving===t.id?"Saving…":t.hasChildren?"Subtasks first":"✓ Done"}</button>
+ }
  const [busy,loading]=useState(true);
  useEffect(()=>{
  tick(Date.now());
@@ -54,11 +82,13 @@ export default function Dashboard(){
  },[]);
  useEffect(()=>{
  const controller=new AbortController();
+ const started=revision.current;
  loading(true);
  fetch("/api/google/data",{cache:"no-store",signal:controller.signal}).then(async res=>{
  if(res.status===401){set(undefined);pin([]);report("Sign in with your personal Google account to see your day.");return}
  if(!res.ok)throw Error();
  const body:Feed=await res.json();
+ if(started!==revision.current||controller.signal.aborted)return;
  set(body);report("");
  }).catch(()=>{if(!controller.signal.aborted)report("Could not refresh. Any visible items are from the last sync.")})
  .finally(()=>{if(!controller.signal.aborted)loading(false)});
@@ -88,9 +118,9 @@ export default function Dashboard(){
  <span className={"tag p"+m.priority}>{["Urgent","Time-sensitive","Routine"][m.priority]}</span>↗</a>)}
  {!mail.length&&<p>No suggestions loaded.</p>}</section>;
  const priorities=<section><header><h2>Today’s big three</h2><button onClick={()=>visit("Tasks")}>Choose tasks ↗</button></header>
- <small>Pinned in this tab until you reload. Google Tasks stays unchanged.</small>
- {[0,1,2].map(i=><div className="entry" key={i}><b className="num">{i+1}</b>
- {pins[i]?<><span className="grow">{picks[i]?.title||"Task no longer available"}<small>{picks[i]?.source}</small></span><button onClick={()=>pin(pins.filter((_,j)=>i!==j))}>Unpin</button></>:<button onClick={()=>visit("Tasks")}>+ Pin an open task</button>}</div>)}</section>;
+ <small>Pins last until reload. Done updates Google Tasks.</small>
+ {[0,1,2].map(i=><div className="entry taskrow" key={i}><b className="num">{i+1}</b>
+ {pins[i]?<>{picks[i]&&control(picks[i]!)}<span className="grow">{picks[i]?.title||"Task no longer available"}<small>{picks[i]?.source}</small></span><button onClick={()=>pin(pins.filter((_,j)=>i!==j))}>Unpin</button></>:<button onClick={()=>visit("Tasks")}>+ Pin an open task</button>}</div>)}</section>;
  const six=<section><header><h2>John’s 6×6</h2><Pending/></header>
  <small>Example priorities · not an active six-week cycle</small><Goals/></section>;
  return <div className="book">
@@ -101,6 +131,7 @@ export default function Dashboard(){
  <main><header className="intro"><h1>{today?clock?"Good "+(hour<12?"morning":hour<18?"afternoon":"evening")+", John":"Today":tab}</h1>
  {clock>0&&<div>{now.toLocaleDateString("en-US",{timeZone:zone,weekday:"long",month:"short",day:"numeric"})} · {time(now.toISOString())}</div>}</header>
  {error&&<aside>{error} <a href="/api/auth/google/start">Sign in</a></aside>}
+ {notice&&<aside role="status" className="result">{notice}<button onClick={()=>notify("")}>Dismiss</button></aside>}
  {feed?.warnings.map((w,i)=><aside key={i}>{w} · <button onClick={()=>visit("Settings")}>Connections</button></aside>)}
  {tab==="Settings"?<section><h2>Connections</h2>{feed?.sources.map(s=><p key={s.email}>{s.name} · {s.email}</p>)}
  <p><a href="/api/auth/google/start">Connect personal Google</a></p><p><a href="/api/auth/google/start?link=ministry">Link ministry Google</a></p>
@@ -128,7 +159,7 @@ export default function Dashboard(){
  <section className="sage"><header><h2>Nutrition</h2><Pending/></header>
  <p>Daily Dozen · Meal log · Weekly weight & BMI</p><button onClick={()=>visit("Nutrition")}>Preview nutrition ↗</button></section>
  </div></div>:tab==="Inbox"?replies:<>{priorities}<section><h2>Open tasks · {tasks.length}</h2>
- {tasks.map(t=><div className="entry" key={t.id}><span className="grow">{t.parent&&<small>{t.parent} ›</small>}{t.title}<small>{t.source} · {t.list} · {t.due?t.due<feed.day?"Overdue "+t.due:t.due===feed.day?"Today":t.due:"Undated"}</small></span>
+ {tasks.map(t=><div className="entry taskrow" key={t.id}>{control(t)}<span className="grow">{t.parent&&<small>{t.parent} ›</small>}{t.title}<small>{t.source} · {t.list} · {t.due?t.due<feed.day?"Overdue "+t.due:t.due===feed.day?"Today":t.due:"Undated"}</small></span>
  <button disabled={pins.length>=3||pins.includes(t.id)} onClick={()=>pin([...pins,t.id])}>{pins.includes(t.id)?"Pinned":"+ Pin"}</button></div>)}</section></>}
  </>}
  </main></div>

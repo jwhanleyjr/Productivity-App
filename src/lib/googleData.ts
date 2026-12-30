@@ -9,7 +9,7 @@ export const overview=guard(async(_,uid)=>{
  const timeMax=new Date(Date.parse(timeMin)+86400000).toISOString();
  const warnings:string[]=[];
  const events=new Map<string,{title:string,start:string,end:string,model:boolean,allowed:boolean,sources:string[]}>();
- const tasks:{id:string,title:string,list:string,due:string,source:string,parent:string}[]=[];
+ const tasks:{id:string,title:string,list:string,due:string,source:string,hasChildren:boolean,parent:string}[]=[];
  const mail:(NonNullable<ReturnType<typeof reply>>&{source:string,url:string})[]=[];
  const sources=list.map(a=>({email:a.email,name:a.email===owner?"Personal":"Ministry"}));
  const calendars=await rows(uid).catch(()=>{warnings.push("Calendar settings unavailable");return []});
@@ -51,7 +51,7 @@ export const overview=guard(async(_,uid)=>{
  const items=await pages<tasks_v1.Schema$Task>(async pageToken=>(await todo.tasks.list({tasklist,pageToken,maxResults:100,showCompleted:false,showAssigned:true} as tasks_v1.Params$Resource$Tasks$List)).data);
  for(const t of items){
  if(!t.id||t.deleted||t.status==="completed")continue;
- tasks.push({id:[a.id,tasklist,t.id].join("/"),title:t.title||"Untitled",list:l.title||"Tasks",due:t.due?.slice(0,10)||"",source,parent:t.parent?items.find(x=>x.id===t.parent)?.title||"Subtask":""});
+ tasks.push({hasChildren:items.some(child=>child.parent===t.id&&!child.deleted&&child.status!=='completed'),id:[a.id,tasklist,t.id].join("/"),title:t.title||"Untitled",list:l.title||"Tasks",due:t.due?.slice(0,10)||"",source,parent:t.parent?items.find(x=>x.id===t.parent)?.title||"Subtask":""});
  }
  });
  }
