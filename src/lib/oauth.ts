@@ -24,40 +24,59 @@ export async function start(r:NextRequest){
  }catch{return fail()}
 }
 export async function callback(r:NextRequest){
+ let stage="flow";
+ function problem(status=503){
+   console.warn("Daybook OAuth callback",stage,status);
+   return NextResponse.json({error:"Google connection incomplete. Restart from the dashboard.",stage},
+     {status,headers:{"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
+ }
  try{
  const [state,nonce,codeVerifier,mode]=(r.cookies.get(flow)?.value||"").split(".");
  const p=r.nextUrl.searchParams,code=p.get("code");
- if(!code||!state||!nonce||!codeVerifier||state!==p.get("state")||r.nextUrl.origin!==origin())return fail(400);
+ if(!code||!state||!nonce||!codeVerifier||state!==p.get("state")||r.nextUrl.origin!==origin())return problem(400);
  const link=mode==="link";
  const email=link?secondary:owner;
+ stage="owner_session";
  const linkedUser=link?await session(r):null;
- if(!email||(!linkedUser&&link))return fail(403);
+ if(!email||(!linkedUser&&link))return problem(403);
  const auth=oauth();
+ stage="google_exchange";
  const {tokens}=await auth.getToken({code,codeVerifier});
- if(!tokens.id_token||!tokens.refresh_token)return fail(403);
+ if(!tokens.id_token){stage="missing_identity";return problem(403)}
+ if(!tokens.refresh_token){stage="missing_refresh";return problem(403)}
+ stage="verify_identity";
  const claims=(await auth.verifyIdToken({idToken:tokens.id_token,audience:process.env.GOOGLE_CLIENT_ID!})).getPayload();
- if(!claims?.email_verified||claims.email?.toLowerCase()!==email||(claims as {nonce?:string}).nonce!==nonce)return fail(403);
+ if(!claims?.email_verified){stage="unverified";return problem(403)}
+ if(claims.email?.toLowerCase()!==email){stage="account_selection";return problem(403)}
+ if((claims as {nonce?:string}).nonce!==nonce){stage="nonce";return problem(403)}
+ stage="owner_lookup";
  const s=db();
  const row=await s.from("daybook_owner").select("user_id").maybeSingle();
  if(row.error)throw Error();
  let uid=row.data?.user_id;
  if(!uid){
- if(link)return fail(403);
+ if(link)return problem(403);
+ stage="owner_create";
  const result=await s.auth.admin.createUser({email,email_confirm:true});
  if(result.error||!result.data.user)throw Error();
  uid=result.data.user.id;
  if((await s.from("daybook_owner").insert({user_id:uid})).error)throw Error();
  }
- if(link&&uid!==linkedUser)return fail(403);
+ stage="owner_check";
+ if(link&&uid!==linkedUser)return problem(403);
+ stage="account_save";
  const account=await s.from("google_accounts").upsert({user_id:uid,google_sub:claims.sub,email,scopes:(tokens.scope||"").split(" "),revoked_at:null},{onConflict:"google_sub"}).select("id").single();
  if(account.error||!account.data)throw Error();
  const a=account.data.id;
+ stage="credential_save";
  if((await s.rpc("daybook_store",{a,sealed:seal(a,tokens.refresh_token)})).error)throw Error();
+ stage="dashboard_redirect";
  const res=NextResponse.redirect(origin()+"/dashboard");
  res.headers.set("Referrer-Policy","no-referrer");
  res.headers.set("Cache-Control","no-store");
  res.cookies.delete(flow);
  if(!link){
+ stage="session_save";
  const token=random();
  const sessions=()=>s.from("daybook_sessions");
  if((await sessions().insert({digest:hash(origin()+":"+token),user_id:uid,expires_at:new Date(Date.now()+43200000).toISOString()})).error)throw Error();
@@ -66,5 +85,5 @@ export async function callback(r:NextRequest){
  res.cookies.set(sid,token,{...cookie,maxAge:43200});
  }
  return res;
- }catch{return fail()}
+ }catch{return problem()}
 }
