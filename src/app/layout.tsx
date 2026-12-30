@@ -1,8 +1,8 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Productivity Prototype",
-  description: "Prototype UI with Google OAuth scaffolding.",
+  title: "Daybook",
+  description: "Your daily timeline, open tasks and suggested replies.",
 };
 
 export default function RootLayout({
