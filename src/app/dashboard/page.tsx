@@ -1,135 +1,63 @@
 "use client";
-
-import { useEffect, useState } from "react";
-
-type EventItem = {
-  id: string | null | undefined;
-  summary: string | null | undefined;
-  start: string | null | undefined;
-  end: string | null | undefined;
+import {useState,useEffect} from "react";
+type Feed={
+ day:string;sources:{name:string,email:string}[];warnings:string[];
+ events:{start:string,end:string,title:string,model:boolean,allowed:boolean,sources:string[]}[];
+ mail:{url:string,priority:number,from:string,subject:string,source:string}[];
+ tasks:{id:string,title:string,parent:string,list:string,due:string,source:string}[];
 };
-
-type TaskItem = {
-  id: string | null | undefined;
-  title: string | null | undefined;
-  due: string | null | undefined;
-  status: string | null | undefined;
-};
-
-type DataResponse = {
-  ok: boolean; accounts: string[];
-  events: EventItem[];
-  tasks: TaskItem[];
-  tasklist: { id: string | null | undefined; title: string | null | undefined } | null;
-  error?: string;
-};
-
-export default function DashboardPage() {
-  const [data, setData] = useState<DataResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const response = await fetch("/api/google/data", { cache: "no-store" });
-        const payload = (await response.json()) as DataResponse;
-        if (!response.ok) {
-          setError(payload.error ?? "Unable to load Google data.");
-          return;
-        }
-        setData(payload);
-      } catch (err) {
-        setError("Unable to reach the Google data endpoint.");
-      }
-    };
-    void load();
-  }, []);
-
-  return (
-    <main style={{ padding: "2rem", fontFamily: "system-ui, sans-serif" }}>
-      <header
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "1rem",
-        }}
-      >
-        <h1>Google Overview</h1>
-        <a
-          href="/settings/calendars"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.5rem",
-            padding: "0.4rem 0.8rem",
-            borderRadius: "999px",
-            border: "1px solid #d0d7de",
-            color: "#111827",
-            textDecoration: "none",
-            fontSize: "0.9rem",
-          }}
-        >
-          <span aria-hidden="true">⚙️</span>
-          Settings
-        </a>
-      </header>
-      <p>
-        {data?.accounts.join(" · ")}{" "}
-        <a href="/auth/connect">Connect personal Google</a>{" "}
-        {data && <a href="/api/auth/google/start?link=ministry">Link ministry Google</a>}
-        {data && <form method="post" action="/api/auth/session"><button>Sign out</button></form>}
-      </p>
-      {error ? (
-        <p style={{ color: "#b00020" }}>{error}</p>
-      ) : null}
-      {!error && !data ? <p>Loading…</p> : null}
-      {data ? (
-        <div style={{ display: "grid", gap: "2rem", marginTop: "1.5rem" }}>
-          <section>
-            <h2>Upcoming Events</h2>
-            {data.events.length === 0 ? (
-              <p>No upcoming events found.</p>
-            ) : (
-              <ul>
-                {data.events.map((event) => (
-                  <li key={event.id ?? event.summary ?? "event"}>
-                    <strong>{event.summary ?? "Untitled event"}</strong>
-                    <div>
-                      {event.start ?? "No start"} → {event.end ?? "No end"}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          <section>
-            <h2>
-              Tasks{" "}
-              {data.tasklist?.title ? (
-                <span style={{ fontWeight: 400 }}>
-                  ({data.tasklist.title})
-                </span>
-              ) : null}
-            </h2>
-            {data.tasks.length === 0 ? (
-              <p>No open tasks found.</p>
-            ) : (
-              <ul>
-                {data.tasks.map((task) => (
-                  <li key={task.id ?? task.title ?? "task"}>
-                    <strong>{task.title ?? "Untitled task"}</strong>
-                    <div>
-                      Status: {task.status ?? "unknown"}
-                      {task.due ? ` · Due: ${task.due}` : ""}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-      ) : null}
-    </main>
-  );
+function time(v:string){
+ return new Date(v).toLocaleTimeString("en-US",{timeZone:"America/Santo_Domingo",hour:"numeric",minute:"2-digit"});
+}
+export default function Dashboard(){
+ const [feed,set]=useState<Feed>();
+ const [error,report]=useState("");
+ const [filter,choose]=useState("All");
+ useEffect(()=>{
+ const controller=new AbortController();
+ fetch("/api/google/data",{cache:"no-store",signal:controller.signal}).then(async res=>{
+ const body=await res.json();
+ if(!res.ok)throw Error(body.error||"Unable to load Daybook");
+ set(body);
+ }).catch(e=>{if(!controller.signal.aborted)report(e.message)});
+ return ()=>controller.abort();
+ },[]);
+ const visible=(source:string)=>filter==="All"||source===filter;
+ const events=feed?.events.filter(e=>e.sources.some(visible))||[];
+ const tasks=feed?.tasks.filter(t=>visible(t.source))||[];
+ const mail=feed?.mail.filter(m=>visible(m.source))||[];
+ return <main style={{maxWidth:1080,margin:"auto",padding:22,color:"#18352a",fontFamily:"system-ui"}}>
+ <style>{`
+ main a{color:#18563c} main nav,main header{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+ main button{padding:8px 14px;border:1px solid #b8c8bc;border-radius:8px;background:white;cursor:pointer}
+ main button[aria-pressed=true]{background:#123f2b;color:white}
+ main section{border:1px solid #d4dfd6;border-radius:14px;padding:18px;margin:18px 0}
+ main h1,main h2{font-family:Georgia,serif;margin:8px 0}
+ main article{border-top:1px solid #dde6df;padding:12px 0;overflow-wrap:anywhere}
+ main small{display:block;color:#516758;margin:4px 0}
+ main aside{background:#fff3dd;padding:12px;margin:10px 0}
+ `}</style>
+ <header><h1 style={{marginRight:"auto"}}>Daybook · Today</h1>
+ <a href="/settings/calendars">Calendars</a><a href="/dashboard">Refresh</a>
+ <form method="post" action="/api/auth/session"><button>Sign out</button></form></header>
+ <nav><a href="/api/auth/google/start">Connect personal Google</a>
+ <a href="/api/auth/google/start?link=ministry">Link ministry Google</a></nav>
+ {error?<aside>{error}</aside>:!feed?<p>Checking calendars, tasks and replies…</p>:<>
+ <p>{feed.day} · Santo Domingo</p>
+ <nav>{["All","Personal","Ministry"].map(x=><button key={x} aria-pressed={filter===x} onClick={()=>choose(x)}>{x}</button>)}</nav>
+ <small>{feed.sources.map(s=>s.name+": "+s.email).join(" · ")}</small>
+ {feed.warnings.map((w,i)=><aside key={i}>{w}</aside>)}
+ <section><h2>Today’s timeline</h2>
+ {events.map((e,i)=><article key={i}><b>{e.start.length===10?"All day":time(e.start)+" – "+time(e.end)}</b> · {e.title}
+ <small>{e.sources.join(" + ")} · {e.model?e.allowed?"Model Week · Tasks allowed":"Model Week · Protected":"Commitment"}</small></article>)}
+ {!events.length&&"No events loaded."}</section>
+ <section><h2>Possible replies · {mail.length}</h2><small>Last 14 days · up to 40 threads per inbox · suggested from subject and snippet</small>
+ {mail.map(m=><article key={m.url}><small>{m.source} · {["Urgent","Time-sensitive","Routine"][m.priority]}</small>
+ <a href={m.url} target="_blank" rel="noreferrer">{m.subject}</a> · {m.from}</article>)}
+ {!mail.length&&"No suggestions loaded."}</section>
+ <section><h2>Open tasks · {tasks.length}</h2>
+ {tasks.map(t=><article key={t.id}><small>{t.source} · {t.list} · {t.due? t.due<feed.day?"Overdue "+t.due:t.due===feed.day?"Today":t.due:"Undated"}</small>
+ {t.parent&&<span>{t.parent} › </span>}{t.title}</article>)}
+ {!tasks.length&&"No tasks loaded."}</section></>}
+ </main>
 }

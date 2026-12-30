@@ -12,7 +12,7 @@ export async function start(r:NextRequest){
  const state=random(),nonce=random(),verifier=random();
  const url=new URL(oauth().generateAuthUrl({
  access_type:"offline",prompt:"consent",login_hint:email,state,
- scope:["openid","email","https://www.googleapis.com/auth/calendar.readonly",...link?[]:["https://www.googleapis.com/auth/tasks"]]
+ scope:["openid","email","https://www.googleapis.com/auth/calendar.readonly","https://www.googleapis.com/auth/tasks","https://www.googleapis.com/auth/gmail.readonly"]
  }));
  url.searchParams.set("nonce",nonce);
  url.searchParams.set("code_challenge",Buffer.from(hash(verifier),"hex").toString("base64url"));
