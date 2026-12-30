@@ -18,7 +18,7 @@ export async function start(r:NextRequest){
  url.searchParams.set("code_challenge",Buffer.from(hash(verifier),"hex").toString("base64url"));
  url.searchParams.set("code_challenge_method","S256");
  const res=NextResponse.redirect(url);
- res.cookies.set(flow,[state,nonce,verifier,link?"link":"login"].join("."),{...cookie,maxAge:600});
+ res.cookies.set(flow+state,[state,nonce,verifier,link?"link":"login"].join("."),{...cookie,maxAge:600});
  res.headers.set("Cache-Control","no-store");
  return res;
  }catch{return fail()}
@@ -31,9 +31,15 @@ export async function callback(r:NextRequest){
      {status,headers:{"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
  }
  try{
- const [state,nonce,codeVerifier,mode]=(r.cookies.get(flow)?.value||"").split(".");
  const p=r.nextUrl.searchParams,code=p.get("code");
- if(!code||!state||!nonce||!codeVerifier||state!==p.get("state")||r.nextUrl.origin!==origin())return problem(400);
+ const returned=p.get("state")||"";
+ if(r.nextUrl.origin!==origin()){stage="wrong_origin";return problem(400)}
+ if(!/^[a-zA-Z0-9_-]{43}$/.test(returned)){stage="missing_state";return problem(400)}
+ const [state,nonce,codeVerifier,mode]=(r.cookies.get(flow+returned)?.value||"").split(".");
+ if(!state||!nonce||!codeVerifier||state!==returned||!["link","login"].includes(mode)){
+   stage="expired_or_missing_attempt";return problem(400);
+ }
+ if(p.has("error")||!code){stage="google_consent_incomplete";return problem(400)}
  const link=mode==="link";
  const email=link?secondary:owner;
  stage="owner_session";
@@ -50,36 +56,26 @@ export async function callback(r:NextRequest){
  if(!claims?.email_verified){stage="unverified";return problem(403)}
  if(claims.email?.toLowerCase()!==email){stage="account_selection";return problem(403)}
  if((claims as {nonce?:string}).nonce!==nonce){stage="nonce";return problem(403)}
- stage="owner_lookup";
-
- // Sessions have a foreign key to the sole Daybook owner. Only personal login may bootstrap it.
- let uid=linkedUser;
- if(link){
-   if(!uid)return problem(403);
- }else{
- const row=await s.from("daybook_owner").select("user_id").maybeSingle();
- if(row.error)throw Error();
- uid=row.data?.user_id;
- if(!uid){
- stage="owner_create";
- const result=await s.auth.admin.createUser({email,email_confirm:true});
- if(result.error||!result.data.user)throw Error();
- uid=result.data.user.id;
- if((await s.from("daybook_owner").insert({user_id:uid})).error)throw Error();
+ // Both Google identities were enrolled during setup. Never create an owner on reconnect.
+ stage="enrolled_account";
+ const account=await s.from("google_accounts").select("id,user_id")
+   .eq("google_sub",claims.sub).eq("email",email).is("revoked_at",null).single();
+ if(account.error||!account.data)return problem(403);
+ const {id:a,user_id:uid}=account.data;
+ if(!uid||(link&&linkedUser!==uid))return problem(403);
+ const scopes=(tokens.scope||"").split(" ");
+ if(!["tasks","calendar.readonly","gmail.readonly"].every(scope=>scopes.includes("https://www.googleapis.com/auth/"+scope))){
+   stage="missing_permissions";return problem(403);
  }
- }
- if(!uid)return problem(403);
- stage="account_save";
- const account=await s.from("google_accounts").upsert({user_id:uid,google_sub:claims.sub,email,scopes:(tokens.scope||"").split(" "),revoked_at:null},{onConflict:"google_sub"}).select("id").single();
- if(account.error||!account.data)throw Error();
- const a=account.data.id;
  stage="credential_save";
  if((await s.rpc("daybook_store",{a,sealed:seal(a,tokens.refresh_token)})).error)throw Error();
+ stage="update_scopes";
+ if((await s.from("google_accounts").update({scopes}).eq("id",a).eq("user_id",uid)).error)throw Error();
  stage="dashboard_redirect";
  const res=NextResponse.redirect(origin()+"/dashboard");
  res.headers.set("Referrer-Policy","no-referrer");
  res.headers.set("Cache-Control","no-store");
- res.cookies.delete(flow);
+ res.cookies.set(flow+state,'',{...cookie,maxAge:0});
  if(!link){
  stage="session_save";
  const token=random();

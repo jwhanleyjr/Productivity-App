@@ -14,7 +14,7 @@ export function origin(){
 export function db(){
  const url=process.env.DAYBOOK_SUPABASE_URL;
  if(url!=="https://mrmforwfybpdejbokayg.supabase.co") throw Error();
- return createClient(url,process.env.DAYBOOK_SUPABASE_SECRET_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ return createClient(url,process.env.DAYBOOK_SUPABASE_SECRET_KEY!,{global:{fetch:(input,init)=>fetch(input,{...init,cache:"no-store"})},auth:{persistSession:false,autoRefreshToken:false}});
 }
 export const oauth=()=>new google.auth.OAuth2(process.env.GOOGLE_CLIENT_ID,process.env.GOOGLE_CLIENT_SECRET,origin()+"/api/auth/google/callback");
 export const random=()=>randomBytes(32).toString("base64url");
