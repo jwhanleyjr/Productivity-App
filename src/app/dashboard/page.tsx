@@ -97,6 +97,7 @@ export default function Dashboard(){
  const now=new Date(clock);
  const hour=Number(now.toLocaleString("en-US",{hour:"2-digit",hourCycle:"h23",timeZone:zone}));
  const visible=(source:string)=>filter==="All"||source===filter;
+ const mailLimits=feed?.warnings.filter(w=>w.endsWith(": showing newest 40 eligible threads"))||[];
  const events=feed?.events||[];
  const tasks=feed?.tasks.filter(t=>visible(t.source))||[];
  const mail=feed?.mail.filter(m=>visible(m.source))||[];
@@ -132,7 +133,7 @@ export default function Dashboard(){
  {clock>0&&<div>{now.toLocaleDateString("en-US",{timeZone:zone,weekday:"long",month:"short",day:"numeric"})} · {time(now.toISOString())}</div>}</header>
  {error&&<aside>{error} <a href="/api/auth/google/start">Sign in</a></aside>}
  {notice&&<aside role="status" className="result">{notice}<button onClick={()=>notify("")}>Dismiss</button></aside>}
- {feed?.warnings.map((w,i)=><aside key={i}>{w} · <button onClick={()=>visit("Settings")}>Connections</button></aside>)}
+ {feed?.warnings.filter(w=>!mailLimits.includes(w)).map((w,i)=><aside key={i}>{w} · <button onClick={()=>visit("Settings")}>Connections</button></aside>)}
  {tab==="Settings"?<section><h2>Connections</h2>{feed?.sources.map(s=><p key={s.email}>{s.name} · {s.email}</p>)}
  <p><a href="/api/auth/google/start">Connect personal Google</a></p><p><a href="/api/auth/google/start?link=ministry">Link ministry Google</a></p>
  <p><a href="/settings/calendars">Calendar settings ↗</a></p><form method="post" action="/api/auth/session"><button>Sign out</button></form></section>
@@ -150,6 +151,9 @@ export default function Dashboard(){
  <button onClick={()=>visit("Tasks")}>{feed.tasks.length} open tasks ↗</button>
  <button onClick={()=>visit("Inbox")}>{feed.mail.length} possible replies</button></div>
  {minutes>0&&<div className="ring" style={{background:"conic-gradient(#ffddb9 "+(current?100*(stop-clock)/(stop-Date.parse(current.start)):100)+"%,#ffffff33 0)"}}><div><strong>{minutes} min</strong>{current?"remaining":"until start"}</div></div>}</section>
+ <section className="sage"><header><h2>Donors to call this week</h2><Pending/></header>
+ <p>Weekly assignments and call progress will appear here once Donor Engagement is connected.</p>
+ <button onClick={()=>visit("Donors")}>Preview donors ↗</button></section>
  {priorities}{six}{replies}</div>
  <div><section><header><h2>Time Blocking</h2><a href="/settings/calendars">Settings ↗</a></header>
  {!events.length&&<p>No events loaded.</p>}
@@ -162,5 +166,8 @@ export default function Dashboard(){
  {tasks.map(t=><div className="entry taskrow" key={t.id}>{control(t)}<span className="grow">{t.parent&&<small>{t.parent} ›</small>}{t.title}<small>{t.source} · {t.list} · {t.due?t.due<feed.day?"Overdue "+t.due:t.due===feed.day?"Today":t.due:"Undated"}</small></span>
  <button disabled={pins.length>=3||pins.includes(t.id)} onClick={()=>pin([...pins,t.id])}>{pins.includes(t.id)?"Pinned":"+ Pin"}</button></div>)}</section></>}
  </>}
+ {(today||tab==="Inbox")&&mailLimits.length>0&&<footer><small>
+ Email review: newest 40 eligible threads per listed account · {mailLimits.map(w=>w.split(":")[0]).join(" & ")}
+ </small></footer>}
  </main></div>
 }
