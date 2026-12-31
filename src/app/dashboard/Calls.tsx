@@ -8,7 +8,8 @@ function tel(phone:string){
  const n=phone.replace(/\D/g,"");
  return "tel:"+(n.length===10?"+1":phone.startsWith("+")||n.length===11&&n.startsWith("1")?"+":"")+n;
 }
-type PickRow={id:string;name:string;flags:string[];date:string;amount:number;previous?:string;last?:string;
+type Pair={target:string;source:string;destination:string;verified:boolean};
+type PickRow={pairs?:Pair[]|null;id:string;name:string;flags:string[];date:string;amount:number;previous?:string;last?:string;
  hold?:"identity"|"recent"|"channel";phone?:string;email?:string;decision?:string;resume?:string};
 const labels:Record<string,string>={first_gift:"First gift",first_gift_review:"Verify first gift",annual_thanks:"Annual gift",
  significant:"Significant gift",giving_milestone:"Giving milestone",at_risk:"Giving gap",welcome_back:"Welcome back",anniversary:"Anniversary"};
@@ -65,6 +66,17 @@ export default function Calls({version,open}:{version:number;open?:()=>void}){
    }catch{say("Could not confirm the change. Refresh and check Set aside.");}
    finally{save("")}
  }
+ async function confirmPair(p:PickRow,pair:Pair,kind:string){
+   if(!list||saving||!pair.verified||!kind)return;
+   if(!window.confirm([pair.source,pair.destination,"","Confirm separate donor records: "+kind+"?","This stops duplicate warnings for this pair only. Gifts and accounts stay separate."].join("\n")))return;
+   save(p.id);
+   try{
+     const res=await fetch("/api/donors/relationships",{method:"POST",headers:{"Content-Type":"application/json"},
+       body:JSON.stringify({...pair,kind,id:p.id,day:list.day,decision:"distinct"})});
+     say(res.ok?"Relationship saved. Other matches still need review.":res.status===409?"This match changed. Review the refreshed list.":"Could not save this relationship.");
+   }catch{say("Save not confirmed. Check the refreshed list.");}
+   finally{save("");again(n=>n+1)}
+ }
  const suggestions=!list?(list===null?<p>Suggestions unavailable. <button onClick={()=>again(n=>n+1)}>Retry</button></p>:<p>Loading suggestions…</p>):<>
  <small>Daily suggestions · {list.day} · separate from weekly calls</small>
  {groups.map((title,i)=>{
@@ -79,7 +91,24 @@ export default function Calls({version,open}:{version:number;open?:()=>void}){
      {p.previous&&<small>Previous gift · {p.previous}</small>}
      <small>{p.last?"Last recorded activity · "+p.last:"No activity on file · check before contacting"}</small>
      {p.decision?<p>{p.decision==="contacted"?"Already contacted":"Deferred"} · back {p.resume} if still eligible</p>:
-      p.hold==="identity"?<p>Check shared contact details before outreach. No records merged.</p>:
+      p.hold==="identity"?<>
+       <p>Check shared contact details before outreach. No records merged.</p>
+       {p.pairs?.map(pair=><details key={pair.target}>
+        <summary>Compare with {pair.destination}</summary>
+        <p>{pair.source}<br/>{pair.destination}</p>
+        {pair.verified?<form onSubmit={e=>{
+          e.preventDefault();
+          void confirmPair(p,pair,String(new FormData(e.currentTarget).get("kind")||""));
+        }}>
+         <label>Relationship<br/><select style={{maxWidth:"100%",padding:"8px"}} name="kind" required defaultValue="">
+          <option value="" disabled>Choose relationship</option>
+          <option>Family</option><option>Organization contact</option><option>Other shared contact</option>
+         </select></label>
+         <p>Keep these accounts and gifts separate. Only this pair’s warning will be dismissed.</p>
+         <div className="relActions"><button type="submit" disabled={!!saving}>Not a Duplicate — Known Relationship</button></div>
+        </form>:<small>Check in Bloomerang first. Both records must be verified.</small>}
+       </details>)}
+      </>:
       p.hold==="recent"?<p>Check recent activity before another contact.</p>:
       group(p)==="Check before contacting"?<p>Verify preferred contact method.</p>:
       <div>{p.phone&&<a href={tel(p.phone)}>{p.phone}</a>} {p.email&&<a href={"mailto:"+encodeURIComponent(p.email).replace("%40","@")}>{p.email}</a>}</div>}
