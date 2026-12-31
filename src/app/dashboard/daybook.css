@@ -68,3 +68,15 @@
 .book .relActions{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}
 .book .relActions button{font-size:12px;background:#f4f3eb;padding:8px}
 .book .calls .donorRow small{display:block}
+
+.book .directory{padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.book .directory input{width:100%;padding:13px;border-radius:10px;border:1px solid #98ab9f;font:inherit;margin:12px 0}
+.book .directory summary{cursor:pointer;color:var(--ink)}
+.book .dirResult,.book .dirPages,.book .dirStats{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;border-top:1px solid var(--line);padding:12px 4px;text-align:left;overflow-wrap:anywhere}
+.book .dirName{padding:4px 0;text-decoration:underline;text-underline-offset:3px;font-size:16px}
+.book .dirProfile{background:#fffef9;color:var(--ink);border:none;margin:0 0 0 auto;height:100dvh;max-height:100dvh;width:min(100vw,520px);max-width:100vw;padding:0 22px 28px;overflow-y:auto}
+.book .dirProfile::backdrop{background:#102e2690}
+.book .dirProfile header{position:sticky;top:0;background:#fffef9;padding:12px 0}
+.book .dirProfile h2{margin:4px 0}
+.book .dirStats{background:#eaf2e8;padding:16px;border-radius:12px;font-weight:650;margin:10px 0}
+.book .dirProfile small{display:block;font-weight:400}

@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 
+import {Directory,DonorProfile} from "./Directory";
 type Call={account:string;latest?:{request_id:string;sync?:string;recorded_at:string;outcome:string;note:string};id:string;name:string;done:boolean;reason:string;others:string[];phone?:string;email?:string;hold?:string;
  contact?:string;partial:boolean;gifts:{gift_date:string;amount:number}[]|null};
 const money=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"});
@@ -34,6 +35,7 @@ function group(p:PickRow){
  return p.flags.includes("at_risk")||p.flags.includes("welcome_back")?"Reconnect":"Thank someone";
 }
 export default function Calls({version,open}:{version:number;open?:()=>void}){
+ const [profile,show]=useState("");
  const [data,set]=useState<{week:string;calls:Call[]}>();
  const [message,say]=useState("");
  const [failed,fail]=useState(false);
@@ -86,7 +88,7 @@ export default function Calls({version,open}:{version:number;open?:()=>void}){
    return <details className="relGroup" key={title} open={i<2&&visible.length>0}>
     <summary>{title} <span>{all.length}</span></summary>
     {visible.map(p=><div className="donorRow" key={p.id}>
-     <strong>{p.name}</strong><div>{badges(p)}</div>
+     <button className="dirName" onClick={()=>show(p.id)}>{p.name}</button><div>{badges(p)}</div>
      <p>{money.format(p.amount)} · {p.date}</p>
      {p.previous&&<small>Previous gift · {p.previous}</small>}
      <small>{p.last?"Last recorded activity · "+p.last:"No activity on file · check before contacting"}</small>
@@ -122,6 +124,8 @@ export default function Calls({version,open}:{version:number;open?:()=>void}){
  </>;
  const total=data?.calls.length||0,done=data?.calls.filter(c=>c.done).length||0;
  return <section className="calls">
+ {profile&&<DonorProfile id={profile} close={()=>show("")}/>}
+ {!open&&<Directory show={show}/>} 
  <header><h2>Donor relationships</h2>{open&&<button onClick={open}>Donors ↗</button>}</header>
  {message&&<p role="status">{message}</p>}
  {failed?<p>Could not load calls. <button onClick={()=>again(n=>n+1)}>Retry</button></p>:!data?<p>Loading calls…</p>:<>
@@ -132,6 +136,7 @@ export default function Calls({version,open}:{version:number;open?:()=>void}){
  <details className="relGroup" open><summary>Scheduled calls <span>{total-done} open</span></summary>{data.calls.map(c=><div className="donorRow" key={c.id}>
  <div>{badges(list?.items.find(p=>p.id===c.id))}</div><details>
  <summary>{c.done?"✓ ":""}{c.name}{c.done?" · Completed":""}</summary>
+ <button className="dirName" onClick={()=>show(c.id)}>View household & history ↗</button>
  <small>{c.reason}</small>
  {c.others.length>0&&<p>Also in household: {c.others.join(", ")}</p>}
  {c.email&&<a href={"mailto:"+encodeURIComponent(c.email).replace("%40","@")}>{c.email}</a>}
