@@ -8,6 +8,30 @@ function tel(phone:string){
  const n=phone.replace(/\D/g,"");
  return "tel:"+(n.length===10?"+1":phone.startsWith("+")||n.length===11&&n.startsWith("1")?"+":"")+n;
 }
+type PickRow={id:string;name:string;flags:string[];date:string;amount:number;previous?:string;last?:string;
+ hold?:"identity"|"recent"|"channel";phone?:string;email?:string;decision?:string;resume?:string};
+const labels:Record<string,string>={first_gift:"First gift",first_gift_review:"Verify first gift",annual_thanks:"Annual gift",
+ significant:"Significant gift",giving_milestone:"Giving milestone",at_risk:"Giving gap",welcome_back:"Welcome back",anniversary:"Anniversary"};
+const badges=(row?:PickRow)=>row?.flags.map(f=><span className="reasonChip" key={f}>{labels[f]||f}</span>);
+function useRelationships(version:number,retry:number){
+ const [list,setList]=useState<{day:string;items:PickRow[]}|null>();
+ useEffect(()=>{
+   const ctrl=new AbortController();
+   fetch("/api/donors/relationships",{signal:ctrl.signal,cache:"no-store"}).then(async r=>{
+     if(!r.ok)throw Error();
+     const result=await r.json();
+     if(!ctrl.signal.aborted)setList(result);
+   }).catch(()=>{if(!ctrl.signal.aborted)setList(null)});
+   return ()=>ctrl.abort();
+ },[version,retry]);
+ return list;
+}
+function group(p:PickRow){
+ if(p.decision)return "Set aside";
+ if(p.hold==="identity")return "Review possible duplicates";
+ if(p.hold||(!p.phone&&!p.email))return "Check before contacting";
+ return p.flags.includes("at_risk")||p.flags.includes("welcome_back")?"Reconnect":"Thank someone";
+}
 export default function Calls({version,open}:{version:number;open?:()=>void}){
  const [data,set]=useState<{week:string;calls:Call[]}>();
  const [message,say]=useState("");
@@ -23,17 +47,61 @@ export default function Calls({version,open}:{version:number;open?:()=>void}){
    }).catch(()=>{if(!ctrl.signal.aborted){set(undefined);fail(true)}});
    return ()=>ctrl.abort();
  },[version,retry]);
+ const list=useRelationships(version,retry);
+ const [saving,save]=useState("");
+ const scheduled=new Set(data?.calls.map(c=>c.id));
+ const rows=(list?.items||[]).filter(p=>!scheduled.has(p.id));
+ const groups=["Thank someone","Reconnect","Review possible duplicates","Check before contacting","Set aside"];
+ const top=rows.filter(p=>groups.slice(0,2).includes(group(p))).slice(0,3);
+ async function decide(p:PickRow,decision:string){
+   if(saving||!list)return;
+   if(decision==="contacted"&&!window.confirm("Set aside "+p.name+" for 30 days? This only hides the suggestion. It does not log a call or change preferences."))return;
+   save(p.id);
+   try{
+     const r=await fetch("/api/donors/relationships",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:p.id,decision,day:list.day})});
+     if(!r.ok)throw Error();
+     say(p.name+(decision==="undo"?" restored.":" set aside. Undo in Donors → Set aside."));
+     again(n=>n+1);
+   }catch{say("Could not confirm the change. Refresh and check Set aside.");}
+   finally{save("")}
+ }
+ const suggestions=!list?(list===null?<p>Suggestions unavailable. <button onClick={()=>again(n=>n+1)}>Retry</button></p>:<p>Loading suggestions…</p>):<>
+ <small>Daily suggestions · {list.day} · separate from weekly calls</small>
+ {groups.map((title,i)=>{
+   const all=rows.filter(p=>group(p)===title);
+   const visible=open?top.filter(p=>group(p)===title):all;
+   if(!all.length)return null;
+   return <details className="relGroup" key={title} open={i<2&&visible.length>0}>
+    <summary>{title} <span>{all.length}</span></summary>
+    {visible.map(p=><div className="donorRow" key={p.id}>
+     <strong>{p.name}</strong><div>{badges(p)}</div>
+     <p>{money.format(p.amount)} · {p.date}</p>
+     {p.previous&&<small>Previous gift · {p.previous}</small>}
+     <small>{p.last?"Last recorded activity · "+p.last:"No activity on file · check before contacting"}</small>
+     {p.decision?<p>{p.decision==="contacted"?"Already contacted":"Deferred"} · back {p.resume} if still eligible</p>:
+      p.hold==="identity"?<p>Check shared contact details before outreach. No records merged.</p>:
+      p.hold==="recent"?<p>Check recent activity before another contact.</p>:
+      group(p)==="Check before contacting"?<p>Verify preferred contact method.</p>:
+      <div>{p.phone&&<a href={tel(p.phone)}>{p.phone}</a>} {p.email&&<a href={"mailto:"+encodeURIComponent(p.email).replace("%40","@")}>{p.email}</a>}</div>}
+     <div className="relActions">{(p.decision?[["undo","Undo"]]:[["contacted","Already contacted"],["later","Remind in 3 days"],["skip","Skip this week"]]).map(([key,label])=>
+      <button disabled={!!saving} key={key} onClick={()=>decide(p,key)}>{label}</button>)}</div>
+    </div>)}
+    {open&&all.length>visible.length&&<button onClick={open}>See all {all.length} in Donors ↗</button>}
+   </details>;
+ })}
+ {!rows.length&&<p>No additional suggestions today.</p>}
+ </>;
  const total=data?.calls.length||0,done=data?.calls.filter(c=>c.done).length||0;
  return <section className="calls">
- <header><h2>Donors to call this week</h2>{open&&<button onClick={open}>Donors ↗</button>}</header>
+ <header><h2>Donor relationships</h2>{open&&<button onClick={open}>Donors ↗</button>}</header>
  {message&&<p role="status">{message}</p>}
  {failed?<p>Could not load calls. <button onClick={()=>again(n=>n+1)}>Retry</button></p>:!data?<p>Loading calls…</p>:<>
- <small>Week of {data.week}</small>
+ <small>Scheduled calls · Week of {data.week}</small>
  {!total?<p>No calls assigned this week.</p>:<>
  <p><strong>{done} of {total} complete</strong> · {total-done} remaining</p>
  <progress aria-label="Weekly calls completed" max={total} value={done}/>
- {data.calls.map(c=><div className="donorRow" key={c.id}>
- <details open={!open}>
+ <details className="relGroup" open><summary>Scheduled calls <span>{total-done} open</span></summary>{data.calls.map(c=><div className="donorRow" key={c.id}>
+ <div>{badges(list?.items.find(p=>p.id===c.id))}</div><details>
  <summary>{c.done?"✓ ":""}{c.name}{c.done?" · Completed":""}</summary>
  <small>{c.reason}</small>
  {c.others.length>0&&<p>Also in household: {c.others.join(", ")}</p>}
@@ -45,7 +113,8 @@ export default function Calls({version,open}:{version:number;open?:()=>void}){
  {!c.done&&(c.hold?<strong>{c.hold}</strong>:c.phone?<a href={tel(c.phone)}>{c.phone}</a>:<small>No phone on file</small>)}
  {c.latest&&<p>Daybook · {new Date(c.latest.recorded_at).toLocaleDateString("en-US",{timeZone:"America/Santo_Domingo"})} · {c.latest.outcome}{c.latest.note&&<small>{c.latest.note}</small>}</p>}
  {!c.done&&!c.hold&&<RecordCall key={data.week+c.account} call={c} week={data.week} saved={s=>{say(s);again(n=>n+1)}}/>}
- </div>)}</>}
+ </div>)}</details></>}
+ {suggestions}
  </>}
  </section>;
 }

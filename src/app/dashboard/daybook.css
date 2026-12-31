@@ -60,3 +60,11 @@
 .book .donorRow details[open]{padding-bottom:10px}
 .book .donorRow a{display:inline-block;padding:5px 0}
 .book .gift{display:flex;justify-content:space-between;max-width:320px;padding:3px 0}
+
+.book .calls .relGroup{margin:12px 0;border-top:1px solid var(--line)}
+.book .relGroup>summary{font-weight:650;color:var(--ink);padding:13px 0;cursor:pointer}
+.book .relGroup>summary span,.book .reasonChip{display:inline-block;background:#e6efdf;color:#23573f;font-size:12px;border-radius:14px;padding:3px 9px;margin:3px}
+.book .relGroup>summary span{float:right;margin:0}
+.book .relActions{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}
+.book .relActions button{font-size:12px;background:#f4f3eb;padding:8px}
+.book .calls .donorRow small{display:block}
