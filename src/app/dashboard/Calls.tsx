@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 
-type Call={account:string;latest?:{recorded_at:string;outcome:string;note:string};id:string;name:string;done:boolean;reason:string;others:string[];phone?:string;email?:string;hold?:string;
+type Call={account:string;latest?:{request_id:string;sync?:string;recorded_at:string;outcome:string;note:string};id:string;name:string;done:boolean;reason:string;others:string[];phone?:string;email?:string;hold?:string;
  contact?:string;partial:boolean;gifts:{gift_date:string;amount:number}[]|null};
 const money=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"});
 function tel(phone:string){
@@ -112,6 +112,7 @@ export default function Calls({version,open}:{version:number;open?:()=>void}){
  </details>
  {!c.done&&(c.hold?<strong>{c.hold}</strong>:c.phone?<a href={tel(c.phone)}>{c.phone}</a>:<small>No phone on file</small>)}
  {c.latest&&<p>Daybook · {new Date(c.latest.recorded_at).toLocaleDateString("en-US",{timeZone:"America/Santo_Domingo"})} · {c.latest.outcome}{c.latest.note&&<small>{c.latest.note}</small>}</p>}
+ {c.latest&&<Approval key={c.latest.request_id} call={c} refresh={()=>again(n=>n+1)}/>}
  {!c.done&&!c.hold&&<RecordCall key={data.week+c.account} call={c} week={data.week} saved={s=>{say(s);again(n=>n+1)}}/>}
  </div>)}</details></>}
  {suggestions}
@@ -147,9 +148,31 @@ function RecordCall({call,week,saved}:{call:Call;week:string;saved:(s:string)=>v
  <option>Spoke with donor</option><option>Left voicemail</option><option>No answer</option>
  </select>
  <textarea disabled={busy} style={{width:"100%",boxSizing:"border-box"}} rows={3} aria-label="Call notes" maxLength={2000} placeholder="Notes (optional)" value={note} onChange={e=>write(e.target.value)}/>
- <small>Daybook only. No Bloomerang sync or preference changes.</small>
+ <small>Saves in Daybook. Approve separately to send to Bloomerang.</small>
  {error&&<span role="alert">{error}</span>}
  <div><button type="submit" disabled={busy||!outcome}>{busy?"Saving…":completes?"Save & complete call":"Save attempt"}</button>
  <button type="button" disabled={busy} onClick={()=>start("")}>Cancel</button></div>
  </form>;
+}
+
+function Approval({call,refresh}:{call:Call;refresh:()=>void}){
+ const [busy,wait]=useState(false);
+ const [error,report]=useState("");
+ const item=call.latest!;
+ const states:Record<string,string>={approved:"Approved · queued for midnight",sending:"Sending or awaiting verification · do not resend",complete:"Recorded in Bloomerang",review:"Held for identity review",cancelled:"Cancelled · Daybook only"};
+ const cancel=item.sync==="approved";
+ async function change(){
+   if(busy||!window.confirm(cancel?"Cancel this queued export?":
+     "Send this outbound phone acknowledgement to Bloomerang? Verify the surviving account after any merge.\n"+call.name+" · ID "+call.account+"\n"+item.outcome+"\n"+item.note))return;
+   wait(true);
+   try{
+     const r=await fetch("/api/donors/weekly",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:cancel?"cancel":"approve",request:item.request_id,account:call.account})});
+     if(!r.ok)throw Error();
+     report("");refresh();
+   }catch{report("Not confirmed. Refresh before trying again.")}
+   finally{wait(false)}
+ }
+ return <div><small>{item.sync?states[item.sync]:"Daybook only"}</small>
+ {(cancel||(!item.sync&&!call.hold))&&<button disabled={busy} onClick={change}>{cancel?"Cancel export":"Approve for Bloomerang"}</button>}
+ {error&&<small role="alert">{error}</small>}</div>;
 }
