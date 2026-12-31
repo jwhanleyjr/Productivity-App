@@ -28,7 +28,7 @@ export const GET=guard(async()=>{
    const family=p?.household_id?await db.from("constituents").select("account_id,full_name").eq("household_id",p.household_id).eq("status","Active"):{data:[],error:null};
    if(family.error)throw family.error;
    const ids=Array.from(new Set([r.account_id,...family.data.map(m=>m.account_id),p?.household_id].filter(Boolean)));
-   const [gifts,contacts,phones,log]=await Promise.all([
+   const [log,gifts,contacts,phones]=await Promise.all([
      db.from("daybook_call_log").select("recorded_at,outcome,note").eq("account_id",r.account_id).order("recorded_at",{ascending:false}).limit(1),
      db.from("real_gifts").select("gift_date,amount").in("account_id",ids).gt("amount",0).order("gift_date",{ascending:false}).limit(3),
      db.from("interactions_min").select("interaction_date,channel").in("account_id",ids).not("interaction_date","is",null).order("interaction_date",{ascending:false}).limit(1),
