@@ -44,6 +44,7 @@ export default function Recruitment({open}:{open?:()=>void}){
  return ()=>ctrl.abort();
  },[retry]);
  if(!list)return <p>{list===null?<button onClick={()=>reload(n=>n+1)}>Retry recruitment</button>:"Loading prospects…"}</p>;
+ const day=list.day;
  const picks=list.rows.filter(p=>p.picked);
  const due=list.rows.filter(p=>!p.review&&p.next_action_date&&p.next_action_date<=list.day);
  function card(p:Prospect){
@@ -56,7 +57,7 @@ export default function Recruitment({open}:{open?:()=>void}){
  <div>{url&&/^https:\/\/(?:[\w-]+\.)*(facebook\.com|messenger\.com|m\.me|fb\.com)\//i.test(url)?<a href={url} target="_blank" rel="noopener noreferrer">{p.messenger_available?"Messenger / Facebook":"Facebook profile"} ↗ </a>:p.messenger_available?"Messenger · ":""}
  {[p.email,p.phone,p.whatsapp&&"WhatsApp "+p.whatsapp].filter(Boolean).join(" · ")}</div></>}
  <small>Last contact: {p.last_contact_date||"Not recorded"} {p.last_contact_channel}</small>
- {p.next_action_date&&<small>{p.next_action_date<list.day?"Overdue":p.next_action_date===list.day?"Due today":"Follow up"} · {p.next_action_date}</small>}
+ {p.next_action_date&&<small>{p.next_action_date<day?"Overdue":p.next_action_date===day?"Due today":"Follow up"} · {p.next_action_date}</small>}
  {!open&&<button onClick={()=>{choose(p);say("")}}>Update stage & follow-up</button>}
  </div>
  }
