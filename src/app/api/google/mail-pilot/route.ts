@@ -31,8 +31,9 @@ export const GET=guard(async(_,uid)=>{
 export const POST=guard(async(req,uid)=>{
  const {email,start,mode}=await req.json();
  if(mode!=="full-inbox")return error("Refresh Daybook first.");
- const a=(await accounts(uid)).find(x=>x.email===email);
- if(!a)return error("Unknown account",403);
+ const found=(await accounts(uid)).find(x=>x.email===email);
+ if(!found)return error("Unknown account",403);
+ const a=found;
  const s=db(),table=()=>s.from("email_reviews");
  if(start){
   const {error:e}=await table().upsert({account_id:a.id},{onConflict:"account_id",ignoreDuplicates:true});
@@ -47,7 +48,7 @@ export const POST=guard(async(req,uid)=>{
  if(!run)return error("Review busy or finished. Refresh and resume in a minute.");
  const pos=run.position_data as {page?:string;pending?:string[];counts?:Record<string,number>;attempt?:number};
  let saved=false;
- async function finish(item:object|null,status:string,assessment:object|null=null,promises:unknown[]=[]){
+ const finish=async(item:object|null,status:string,assessment:object|null=null,promises:unknown[]=[])=>{
   if(item){
    pos.pending?.shift();pos.attempt=0;
    const counts=pos.counts||{};counts[status]=(counts[status]||0)+1;pos.counts=counts;
