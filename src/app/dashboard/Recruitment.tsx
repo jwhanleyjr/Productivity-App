@@ -1,5 +1,6 @@
 "use client";
 import {useState,useEffect} from "react";
+import Brief from "./Brief";
 const stages:Record<string,string>={contact:"Contact",engaged:"Engaged",personal_conversation:"Personal conversation",small_group_or_briefing:"Small group or briefing",considering_involvement:"Considering involvement"};
 type Prospect={id:string;full_name:string;household_name?:string;relationship_source?:string;introduced_by?:string;momentum_stage:string;next_action?:string;next_action_date?:string;last_contact_date?:string;last_contact_channel?:string;facebook_profile_url?:string;messenger_available:boolean;phone?:string;email?:string;whatsapp?:string;updated_at:string;review:boolean;picked:boolean};
 type List={day:string;rows:Prospect[]};
@@ -58,6 +59,7 @@ export default function Recruitment({open}:{open?:()=>void}){
  {[p.email,p.phone,p.whatsapp&&"WhatsApp "+p.whatsapp].filter(Boolean).join(" · ")}</div></>}
  <small>Last contact: {p.last_contact_date||"Not recorded"} {p.last_contact_channel}</small>
  {p.next_action_date&&<small>{p.next_action_date<day?"Overdue":p.next_action_date===day?"Due today":"Follow up"} · {p.next_action_date}</small>}
+ {!open&&!p.review&&<Brief key={p.updated_at} kind="prospect" stage={p.momentum_stage} last={p.last_contact_date} review={!!p.next_action_date&&p.next_action_date>day}/>}
  {!open&&<button onClick={()=>{choose(p);say("")}}>Update stage & follow-up</button>}
  </div>
  }

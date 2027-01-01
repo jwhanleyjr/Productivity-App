@@ -125,7 +125,7 @@ export default function Calls({version,open}:{version:number;open?:()=>void}){
  </>;
  const total=data?.calls.length||0,done=data?.calls.filter(c=>c.done).length||0;
  return <section className="calls">
- {profile&&<DonorProfile id={profile} close={()=>show("")}/>}
+ {profile&&<DonorProfile id={profile} review={!list||!data||list.items.some(p=>p.id===profile&&!!(p.hold||p.decision))||data.calls.some(c=>c.id===profile&&!!(c.hold||c.done))} close={()=>show("")}/>}
  {!open&&<Directory show={show}/>}
  {!open&&<Recruitment/>} 
  <header><h2>Donor relationships</h2>{open&&<button onClick={open}>Donors ↗</button>}</header>

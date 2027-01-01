@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import Brief,{pattern} from "./Brief";
 type Row={id:string;label:string;numbers:string};
 type Profile={members:{name:string;number:number;type:string;head:boolean;phone?:string;email?:string;blocked:boolean;preferred?:string;status:string}[];
  total:number;ytd:number;count:number;gifts:{dt:string;amount:number;full_name:string}[];events:{dt:string;title:string;note?:string}[]};
@@ -40,7 +41,7 @@ export function Directory({show}:{show:(id:string)=>void}){
  <Pages page={page} next={data.rows.length>20} change={change}/></>}</details>}
  </div>;
 }
-export function DonorProfile({id,close}:{id:string;close:()=>void}){
+export function DonorProfile({id,close,review}:{id:string;review?:boolean;close:()=>void}){
  const ref=useRef<HTMLDialogElement>(null);
  const [page,change]=useState(0),[activity,tab]=useState(false);
  const {data:p,status}=useDirectory<Profile>(JSON.stringify({household:id,page}));
@@ -54,6 +55,13 @@ export function DonorProfile({id,close}:{id:string;close:()=>void}){
  {m.blocked?<strong>Calls restricted or unverified</strong>:m.phone&&<a href={"tel:"+m.phone.replace(/[^+0-9]/g,"")}>{m.phone}</a>}
  {m.email&&<div>{m.email}</div>}</div>)}
  <div className="dirStats"><div><small>Lifetime</small>{cash.format(p.total)}</div><div><small>This year</small>{cash.format(p.ytd)}</div><div><small>Gifts</small>{p.count}</div></div>
+ {page===0&&<>
+ <p><strong>{pattern(p.gifts.map(g=>g.dt))}</strong>{p.gifts[0]&&<> · Latest {cash.format(p.gifts[0].amount)} on {p.gifts[0].dt}</>}</p>
+ <small>{p.events[0]?"Last recorded: "+p.events[0].dt+" · "+p.events[0].title:"No activity on file. Check for unlogged conversations."}</small>
+ <Brief kind={p.members.some(m=>m.type==="Organization")?"organization":p.members.length>1?"household":"individual"}
+ stage={pattern(p.gifts.map(g=>g.dt))} latest={p.gifts[0]?.dt} last={p.events[0]?.dt}
+ review={review||p.members.some(m=>m.blocked||!!m.preferred)}/>
+ </>}
  <button aria-pressed={!activity} onClick={()=>{tab(false);change(0)}}>Giving</button>
  <button aria-pressed={activity} onClick={()=>{tab(true);change(0)}}>Interactions</button>
  {activity?p.events.length?p.events.slice(0,20).map((e,i)=><div className="donorRow" key={i}><small>{e.dt}</small><strong>{e.title}</strong><p>{e.note}</p></div>):<p>No interactions on file. Contact may have occurred elsewhere.</p>:
