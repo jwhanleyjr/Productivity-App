@@ -65,7 +65,7 @@ export function DonorProfile({id,close,review}:{id:string;review?:boolean;close:
  <button aria-pressed={!notes&&!activity} onClick={()=>{showNotes(false);tab(false);change(0)}}>Giving</button>
  <button aria-pressed={!notes&&activity} onClick={()=>{showNotes(false);tab(true);change(0)}}>Interactions</button>
  <button aria-pressed={notes} onClick={()=>{showNotes(true);change(0)}}>Notes</button>
- {notes?<div>
+ {notes?<div><AddNote key={id} household={id} members={p.members}/>
  <small>Bloomerang · Background only. Not counted as contact or shared with AI.</small>
  {!p.notes?<p>Notes unavailable.</p>:p.notes.length?p.notes.slice(0,20).map((n,i)=><article className="donorRow" key={i}>
  <strong>{n.full_name}</strong><small>{n.dt}{n.future?" · Future date in Bloomerang — verify":""}</small>
@@ -75,4 +75,29 @@ export function DonorProfile({id,close,review}:{id:string;review?:boolean;close:
  <Pages page={page} next={(notes?(p.notes||[]):activity?p.events:p.gifts).length>20} change={change}/>
  </>}
  </dialog>;
+}
+
+function AddNote({household,members}:{household:string;members:Profile["members"]}){
+ const [open,toggle]=useState(false),[num,pick]=useState(""),[body,edit]=useState(""),[busy,lock]=useState(false),[msg,say]=useState("");
+ const options=members.filter(m=>m.status==="Active"&&m.number);
+ async function save(){
+  if(busy||!num||!body.trim())return;
+  lock(true);say("");
+  try{
+   const res=await fetch("/api/donors/notes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({household,num,body})});
+   if(res.status===409){say("Duplicate note or unavailable account. Check the selected record.");return}
+   if(!res.ok||!(await res.json()).queued)throw Error();
+   say("Queued for Bloomerang. Check there after 15 minutes. Daybook refreshes notes each morning.");
+   edit("");pick("");toggle(false);
+  }catch{say("Could not confirm. Check Bloomerang before trying again.")}
+  finally{lock(false)}
+ }
+ return <div className="donorRow">
+ {!open?<button disabled={!options.length} onClick={()=>{toggle(true);say("")}}>+ Add note</button>:<>
+ <label>Save to <select disabled={busy} value={num} onChange={e=>pick(e.target.value)}>
+ <option value="">Choose a record</option>{options.map(m=><option key={m.number} value={m.number}>{m.name} #{m.number}</option>)}</select></label>
+ <textarea aria-label="Standalone note" style={{width:"100%"}} rows={5} maxLength={2000} disabled={busy} value={body} onChange={e=>edit(e.target.value)} placeholder="Relationship background or personal context"/>
+ <button disabled={busy||!num||!body.trim()} onClick={save}>{busy?"Queuing…":"Approve & send to Bloomerang"}</button>
+ <button disabled={busy} onClick={()=>{toggle(false);edit("");pick("");say("")}}>Cancel</button></>}
+ <small role="status">{msg}</small></div>
 }
