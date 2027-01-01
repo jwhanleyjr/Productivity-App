@@ -80,3 +80,10 @@
 .book .dirProfile h2{margin:4px 0}
 .book .dirStats{background:#eaf2e8;padding:16px;border-radius:12px;font-weight:650;margin:10px 0}
 .book .dirProfile small{display:block;font-weight:400}
+
+.book .recruitment{margin:22px 0;padding:18px;background:#f3f7ed;border-radius:14px}
+.book .recruitEdit{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px;margin-top:16px}
+.book .recruitEdit label{font-size:14px;align-self:center}
+.book .recruitEdit input:not([type=checkbox]),.book .recruitEdit select{width:100%;margin:4px 0;padding:10px;background:white;border:1px solid #98ab9f;border-radius:8px;font:inherit}
+.book .recruitEdit input[type=checkbox]{width:auto}
+.book .recruitEdit [role=alert]{color:#922c18}

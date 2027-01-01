@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
 
+import Recruitment from "./Recruitment";
 import {Directory,DonorProfile} from "./Directory";
 type Call={account:string;latest?:{request_id:string;sync?:string;recorded_at:string;outcome:string;note:string};id:string;name:string;done:boolean;reason:string;others:string[];phone?:string;email?:string;hold?:string;
  contact?:string;partial:boolean;gifts:{gift_date:string;amount:number}[]|null};
@@ -125,7 +126,8 @@ export default function Calls({version,open}:{version:number;open?:()=>void}){
  const total=data?.calls.length||0,done=data?.calls.filter(c=>c.done).length||0;
  return <section className="calls">
  {profile&&<DonorProfile id={profile} close={()=>show("")}/>}
- {!open&&<Directory show={show}/>} 
+ {!open&&<Directory show={show}/>}
+ {!open&&<Recruitment/>} 
  <header><h2>Donor relationships</h2>{open&&<button onClick={open}>Donors ↗</button>}</header>
  {message&&<p role="status">{message}</p>}
  {failed?<p>Could not load calls. <button onClick={()=>again(n=>n+1)}>Retry</button></p>:!data?<p>Loading calls…</p>:<>
@@ -150,6 +152,7 @@ export default function Calls({version,open}:{version:number;open?:()=>void}){
  {!c.done&&!c.hold&&<RecordCall key={data.week+c.account} call={c} week={data.week} saved={s=>{say(s);again(n=>n+1)}}/>}
  </div>)}</details></>}
  {suggestions}
+ {open&&<Recruitment open={open}/>}
  </>}
  </section>;
 }
