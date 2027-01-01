@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from "react";
 import Brief,{pattern} from "./Brief";
 type Row={id:string;label:string;numbers:string};
 type Profile={members:{name:string;number:number;type:string;head:boolean;phone?:string;email?:string;blocked:boolean;preferred?:string;status:string}[];
- total:number;ytd:number;count:number;gifts:{dt:string;amount:number;full_name:string}[];events:{dt:string;title:string;note?:string}[]};
+ total:number;ytd:number;count:number;gifts:{dt:string;amount:number;full_name:string}[];notes?:{dt:string;body:string;full_name:string;future:boolean}[];events:{dt:string;title:string;note?:string}[]};
 const cash=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"});
 function useDirectory<T>(body:string){
  const [state,set]=useState<{key:string;value:T|null}>();
@@ -43,7 +43,7 @@ export function Directory({show}:{show:(id:string)=>void}){
 }
 export function DonorProfile({id,close,review}:{id:string;review?:boolean;close:()=>void}){
  const ref=useRef<HTMLDialogElement>(null);
- const [page,change]=useState(0),[activity,tab]=useState(false);
+ const [page,change]=useState(0),[activity,tab]=useState(false),[notes,showNotes]=useState(false);
  const {data:p,status}=useDirectory<Profile>(JSON.stringify({household:id,page}));
  useEffect(()=>{const el=ref.current!;el.showModal();return ()=>el.close()},[]);
  return <dialog ref={ref} className="dirProfile" aria-label="Donor profile" onCancel={close}>
@@ -62,11 +62,17 @@ export function DonorProfile({id,close,review}:{id:string;review?:boolean;close:
  stage={pattern(p.gifts.map(g=>g.dt))} latest={p.gifts[0]?.dt} last={p.events[0]?.dt}
  review={review||p.members.some(m=>m.blocked||!!m.preferred)}/>
  </>}
- <button aria-pressed={!activity} onClick={()=>{tab(false);change(0)}}>Giving</button>
- <button aria-pressed={activity} onClick={()=>{tab(true);change(0)}}>Interactions</button>
- {activity?p.events.length?p.events.slice(0,20).map((e,i)=><div className="donorRow" key={i}><small>{e.dt}</small><strong>{e.title}</strong><p>{e.note}</p></div>):<p>No interactions on file. Contact may have occurred elsewhere.</p>:
+ <button aria-pressed={!notes&&!activity} onClick={()=>{showNotes(false);tab(false);change(0)}}>Giving</button>
+ <button aria-pressed={!notes&&activity} onClick={()=>{showNotes(false);tab(true);change(0)}}>Interactions</button>
+ <button aria-pressed={notes} onClick={()=>{showNotes(true);change(0)}}>Notes</button>
+ {notes?<div>
+ <small>Bloomerang · Background only. Not counted as contact or shared with AI.</small>
+ {!p.notes?<p>Notes unavailable.</p>:p.notes.length?p.notes.slice(0,20).map((n,i)=><article className="donorRow" key={i}>
+ <strong>{n.full_name}</strong><small>{n.dt}{n.future?" · Future date in Bloomerang — verify":""}</small>
+ <p style={{whiteSpace:"pre-wrap"}}>{n.body}</p></article>):<p>No standalone notes on file.</p>}
+ </div>:activity?p.events.length?p.events.slice(0,20).map((e,i)=><div className="donorRow" key={i}><small>{e.dt}</small><strong>{e.title}</strong><p>{e.note}</p></div>):<p>No interactions on file. Contact may have occurred elsewhere.</p>:
  p.gifts.length?p.gifts.slice(0,20).map((g,i)=><div className="dirResult" key={i}><span>{g.dt}<small>{g.full_name}</small></span><strong>{cash.format(g.amount)}</strong></div>):<p>No qualifying gifts on file.</p>}
- <Pages page={page} next={(activity?p.events:p.gifts).length>20} change={change}/>
+ <Pages page={page} next={(notes?(p.notes||[]):activity?p.events:p.gifts).length>20} change={change}/>
  </>}
  </dialog>;
 }
