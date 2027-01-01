@@ -21,9 +21,12 @@ export const POST=guard(async req=>{
  const key=JSON.stringify(context);
  const hit=cache.get(key);
  if(hit&&hit.until>Date.now())return NextResponse.json({text:hit.text});
- const token=process.env.VERCEL_OIDC_TOKEN||process.env.AI_GATEWAY_API_KEY;
- const unavailable=()=>NextResponse.json({error:"AI unavailable"},{status:503});
- if(!token)return unavailable();
+ const token=(process.env.VERCEL==="1"&&req.headers.get("x-vercel-oidc-token"))||process.env.VERCEL_OIDC_TOKEN||process.env.AI_GATEWAY_API_KEY;
+ const unavailable=(code:string)=>{
+   console.warn("Daybook briefing unavailable",code);
+   return NextResponse.json({error:code},{status:503});
+ };
+ if(!token)return unavailable("missing-token");
  try{
    const response=await fetch("https://ai-gateway.vercel.sh/v1/chat/completions",{
      method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
@@ -31,11 +34,11 @@ export const POST=guard(async req=>{
        {role:"system",content:system},{role:"user",content:key}
      ]}),cache:"no-store",signal:AbortSignal.timeout(15000)
    });
-   if(!response.ok)return unavailable();
+   if(!response.ok)return unavailable("gateway-"+response.status);
    const text=(await response.json()).choices?.[0]?.message?.content;
-   if(typeof text!=="string"||!text.trim())return unavailable();
+   if(typeof text!=="string"||!text.trim())return unavailable("empty-response");
    if(cache.size>=100)cache.clear();
    cache.set(key,{text,until:Date.now()+3600000});
    return NextResponse.json({text});
- }catch{return unavailable()}
+ }catch{return unavailable("connection")}
 });
