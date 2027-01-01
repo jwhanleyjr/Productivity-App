@@ -118,3 +118,17 @@ export async function step(gmail:gmail_v1.Gmail,old:Cursor,rules:string[]){
  if(c.next)return {items,checkpoint:{anchor:c.anchor,since:c.since,page:c.next,deferred:c.deferred,retrying:c.retrying},finished:false};
  return {items,checkpoint:{anchor:c.end||c.anchor,deferred:c.deferred},finished:!c.since&&(!deferred.size||c.retrying===false)};
 }
+export function pilotMail(id:string,messages:Msg[],rules:string[]){
+ const row=inspect(id,messages,rules);
+ if(row.restricted)return null;
+ const all=messages.filter(visible).sort((a,b)=>Number(a.internalDate)-Number(b.internalDate));
+ const redact=(s:string)=>s.replace(/https?:\/\/\S+|[\w.+-]+@[\w.-]+|(?:\+?\d[\d ().-]*){7,}/gi,"[removed]").replace(/\s+/g," ").trim();
+ const items=all.map((m,i)=>{
+  const body=extract(m.payload||{});
+  const subject=header(m,"subject");
+  if(!body.trim()||!m.id||blocked.test(body)||/\b(PIA|NNA|menor(?:es)?|expedientes?|passport|c[eé]dula|diagnosis|patient|paciente|safeguarding|bank account|one.time code|child protection|psycholog\w*|psico\w+)\b/i.test(subject+" "+body))return null;
+  return {number:i+1,day:new Date(Number(m.internalDate)).toLocaleDateString("sv-SE",{timeZone:"America/Santo_Domingo"}),by:m.labelIds?.includes("SENT")?"John":"Other",subject:redact(subject),text:redact(body.split(/\n\s*(?:On [^\n]+ wrote:|El [^\n]+ escribió:|> |-----Original Message-----)/i)[0])};
+ });
+ if(items.some(x=>!x?.text)||JSON.stringify(items).length>24000)return null;
+ return {last:row.last_id,ids:all.map(m=>m.id!),items:items as NonNullable<typeof items[number]>[]};
+}
