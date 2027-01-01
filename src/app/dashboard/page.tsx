@@ -2,6 +2,7 @@
 import {useState,useEffect,useRef} from "react";
 import "./daybook.css";
 import {useSix} from "./Six";
+import MailSync from "./MailSync";
 import Calls from "./Calls";
 type Feed={
  day:string;sources:{name:string,email:string}[];warnings:string[];
@@ -175,7 +176,7 @@ export default function Dashboard(){
  <Calls version={version} open={()=>visit("Donors")}/>
  <section className="sage"><header><h2>Nutrition</h2><Pending/></header>
  <p>Daily Dozen · Meal log · Weekly weight & BMI</p><button onClick={()=>visit("Nutrition")}>Preview nutrition ↗</button></section>
- </div></div>:tab==="Inbox"?replies:<>{priorities}<section><h2>Open tasks · {tasks.length}</h2>
+ </div></div>:tab==="Inbox"?<><MailSync/>{replies}</>:<>{priorities}<section><h2>Open tasks · {tasks.length}</h2>
  {tasks.map(t=><div className="entry taskrow" key={t.id}>{control(t)}<span className="grow">{t.parent&&<small>{t.parent} ›</small>}{t.title}<small>{t.source} · {t.list} · {t.due?t.due<feed.day?"Overdue "+t.due:t.due===feed.day?"Today":t.due:"Undated"}</small></span>
  <button disabled={pins.length>=3||pins.includes(t.id)} onClick={()=>pin([...pins,t.id])}>{pins.includes(t.id)?"Pinned":"+ Pin"}</button></div>)}</section></>}
  </>}
