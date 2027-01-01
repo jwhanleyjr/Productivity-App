@@ -1,53 +1,80 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useState,useRef} from "react";
 import {categories} from "../../lib/mailPilot";
 type Result={category:string;summary:string;why:string;next:string;due?:string;topic:string;evidence:number;promises:{source:number;action:string;due?:string}[]};
-type Row={source:string;email:string;id:string;at:string;direction:string;stale:boolean;result:Result|null};
-type Preview={fingerprint:string;input:{today:string;messages:{by:string;number:number;subject:string;text:string;day:string}[]}};
+type Row={source:string;email:string;id:string;at:string;direction:string;status:string;result:Result|null};
+
 const url="/api/google/mail-pilot";
 const label=["Immediate","Today","This week","My commitment","Waiting on others","Awareness","Resolved"];
 export default function MailPilot({filter}:{filter:string}){
- const [rows,set]=useState<Row[]>([]),[count,total]=useState(0),[preview,show]=useState<Preview>(),[busy,lock]=useState(false),[msg,say]=useState("Loading…"),[selected,pick]=useState("");
+
+ type Group={email:string;rows:Row[];counts:Record<string,number>;started?:string;finished?:string};
+ const [groups,set]=useState<Group[]>([]),[msg,say]=useState("Loading…"),[busy,lock]=useState(false);
+ const stop=useRef(false);
  async function refresh(){
   const r=await fetch(url,{cache:"no-store"});
   if(!r.ok)throw Error();
-  const x=await r.json();set(x.rows);total(x.count);
+  set(await r.json());
  }
- useEffect(()=>{refresh().then(()=>say("")).catch(()=>say("Could not load pilot. Refresh to retry."))},[]);
- const visible=rows.filter(r=>filter==="All"||r.source===filter);
- const options=visible.filter(r=>!r.result&&!r.stale);
+ useEffect(()=>{refresh().then(()=>say("")).catch(()=>say("Refresh and sign in again."));return ()=>{stop.current=true}},[]);
+ const visible=groups.flatMap(g=>g.rows).filter(r=>filter==="All"||r.source===filter);
  const key=(r:Row)=>r.email+":"+r.id;
- const current=options.find(r=>key(r)===selected);
- const link=(r:Row)=><a href={"https://mail.google.com/mail/u/?authuser="+encodeURIComponent(r.email)+"#all/"+encodeURIComponent(r.id)} target="_blank" rel="noreferrer">Open Gmail ↗</a>;
+  const link=(r:Row)=><a href={"https://mail.google.com/mail/u/?authuser="+encodeURIComponent(r.email)+"#all/"+encodeURIComponent(r.id)} target="_blank" rel="noreferrer">Open Gmail ↗</a>;
  const title=(r:Row)=>r.source+" · "+r.direction+" · "+new Date(r.at).toLocaleString("en-US",{timeZone:"America/Santo_Domingo"});
- async function run(r:Row,approve?:string){
-  lock(true);say("");
+
+ const resume=groups.some(g=>g.started&&!g.finished);
+ async function run(){
+  if(busy)return;
+  stop.current=false;lock(true);say("Checking Gmail…");
+  const queue=groups.filter(g=>!resume||!g.finished).map(g=>({email:g.email,start:!resume||!g.started,retries:0}));
+  let steps=0;
   try{
-   const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:r.email,id:r.id,approve})});
-   const result=await res.json();
-   if(!res.ok){show(undefined);say(result.error||"Unable to load thread.");return}
-   if(!approve){show(result);return}
-   show(undefined);pick("");await refresh();say("Assessment saved. Check the suggestion against Gmail.");
-  }catch{say("Could not confirm. Refresh before retrying.")}finally{lock(false)}
+   while(queue.length&&!stop.current){
+    const task=queue.shift()!;
+    const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:task.email,start:task.start,mode:"full-inbox"})});
+    const result=await res.json().catch(()=>null);
+    if(!res.ok){
+     const reason=result?.error||"Server "+res.status;
+     if(res.status>=500&&task.retries<3&&!/401|403|402|Reconnect|denied/.test(reason)){
+      task.retries++;queue.push(task);say(reason+" · retrying");
+      for(let i=0;i<10*task.retries&&!stop.current;i++)await new Promise(r=>setTimeout(r,500));
+      continue;
+     }
+     say(reason+" · Review paused.");break;
+    }
+    task.start=false;task.retries=0;
+    set(prev=>prev.map(g=>g.email===task.email?{...g,counts:result.counts}:g));
+    if(!result.finished)queue.push(task);
+    say("Reviewing both accounts…");
+    if(++steps%10===0)await refresh();
+   }
+   await refresh();
+   if(stop.current)say("Paused. Progress saved.");
+   else if(!queue.length&&steps)say(prev=>prev.includes("paused")?prev:"Scan finished. Check private and failed items separately.");
+  }catch{say("Connection interrupted. Refresh and resume from saved progress.")}
+  finally{lock(false)}
  }
- return <section><header><h2>AI inbox review</h2><strong>Pilot · {count}/20</strong></header>
- <p>Only approved conversations are assessed. Unreviewed mail may still be urgent.</p>
- {visible.filter(r=>r.result).sort((a,b)=>categories.indexOf(a.result!.category)-categories.indexOf(b.result!.category)).map(r=>{
- const x=r.result!;
- return <article className="donorRow" key={key(r)}>
- <strong>{label[categories.indexOf(x.category)]} · {x.summary}</strong>
- <small>{title(r)} · Evidence: message {x.evidence}</small>
- <p>{x.why}</p><p><b>Next:</b> {x.next} {x.due&&" · Due "+x.due}</p>
- {x.promises.map((p,i)=><p key={i}><b>Possible promise · #{p.source}:</b> {p.action} {p.due}</p>)}
- <small>Proposed 6×6 alignment: {x.topic}</small>{link(r)}</article>})}
- {visible.filter(r=>r.stale).map(r=><p key={key(r)}>Changed since review · {title(r)} {link(r)}</p>)}
- {count<20&&<><label>Recent eligible conversations
- <select style={{display:"block",width:"100%",padding:10,margin:"10px 0"}} disabled={busy} value={current?selected:""} onChange={e=>{pick(e.target.value);show(undefined);say("")}}>
- <option value="">Select a thread…</option>{options.map(r=><option key={key(r)} value={key(r)}>{title(r)}</option>)}</select></label>
- {current&&<>{link(current)} {!preview?<button disabled={busy} onClick={()=>run(current)}>Preview only</button>:<>
- <p>Review the exact excerpts below. Names and private details may remain. Attachments and some quoted text are omitted.</p>
- <div style={{maxHeight:310,overflow:"auto",overflowWrap:"anywhere"}}>{preview.input.messages.map(m=><article className="donorRow" key={m.number}><strong>#{m.number} · {m.by} · {m.day}</strong><p>{m.subject}</p><p>{m.text}</p></article>)}</div>
- <p>Approval sends these excerpts and today’s date via Vercel AI Gateway to the model for review. Daybook saves the assessment and suggested commitments, not the message text. Uses AI credits.</p>
- <button disabled={busy} onClick={()=>run(current,preview.fingerprint)}>Approve & analyze one thread</button> <button disabled={busy} onClick={()=>show(undefined)}>Cancel</button></>}</>}</>}
- <p role="status">{busy?"Working…":msg}</p></section>
+ return <section><header><h2>AI inbox review</h2>
+ {busy?<button onClick={()=>{stop.current=true}}>Pause after thread</button>:<button disabled={!groups.length} onClick={run}>{resume?"Resume review":"Review both inboxes"}</button>}</header>
+ <p>All Inbox conversations plus 30 days of Sent. Keep this tab open. Filters only change the results shown.</p>
+ <small>Starting a review sends eligible subject and message excerpts to OpenAI through Vercel AI Gateway. Uses paid AI credits. Names may remain. Privacy exclusions below apply. Attachments are not analyzed. No Gmail changes.</small>
+ {groups.map(g=><p key={g.email}><b>{g.email}</b> · {g.counts.reviewed||0} reviewed · {g.counts.private||0} private · {g.counts.failed||0} failed</p>)}
+ <p role="status">{msg}</p>
+ <small>Saved assessments · verify suggestions in Gmail. Previous results remain visible during review.</small>
+ {visible.some(r=>!r.result)&&<details><summary>Private, changed or failed · {visible.filter(r=>!r.result).length}</summary>
+ {visible.filter(r=>!r.result).map(r=><p key={key(r)}>{r.status} · {title(r)} {link(r)}</p>)}</details>}
+ {categories.map((category,i)=>{
+  const matches=visible.filter(r=>r.result?.category===category).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+  if(!matches.length)return null;
+  return <details key={category} open={i<2}><summary><strong>{label[i]} · {matches.length}</strong></summary>
+  {matches.map(r=>{
+   const x=r.result!;
+   return <article className="donorRow" key={key(r)}>
+   <strong>{x.summary}</strong><small>{title(r)} · Message {x.evidence}</small>
+   <p>{x.why}</p><p><b>Next:</b> {x.next} {x.due&&" · Due "+x.due}</p>
+   {x.promises.map((p,j)=><p key={j}><b>Possible promise · #{p.source}:</b> {p.action} {p.due}</p>)}
+   <small>Proposed 6×6: {x.topic}</small>{link(r)}</article>
+  })}</details>
+ })}
+ </section>
 }

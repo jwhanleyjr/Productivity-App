@@ -1,64 +1,111 @@
 import {NextResponse} from "next/server";
 import {google} from "googleapis";
-import {accounts,client,db,guard,hash,owner} from "../../../../lib/daybook";
-import {pilotMail} from "../../../../lib/emailSync";
+import {accounts,client,db,guard,owner} from "../../../../lib/daybook";
+import {pilotMail,inspect,issue} from "../../../../lib/emailSync";
 import {instruction,parseResult} from "../../../../lib/mailPilot";
 export const dynamic="force-dynamic";
 export const maxDuration=60;
 const respond=(v:unknown,status=200)=>NextResponse.json(v,{status});
 const error=(error:string,status=409)=>respond({error},status);
+
 export const GET=guard(async(_,uid)=>{
  const s=db(),list=await accounts(uid);
- const {data:done,error:e}=await s.from("email_assessments").select("account_id,thread_id,last_id,summary").in("account_id",list.map(a=>a.id));
- if(e||!done)throw Error();
- const batches=await Promise.all(list.map(async a=>{
-  const picked=done.filter(d=>d.account_id===a.id);
-  const source=a.email===owner?"Personal":"Ministry";
-  const query=()=>s.from("email_threads").select("thread_id,last_id,last_at,direction").eq("account_id",a.id).eq("available",true).eq("restricted",false);
-  const rows=await Promise.all(["received","sent"].map(async direction=>{
-   const {data,error}=await query().eq("direction",direction).order("last_at",{ascending:false}).limit(50);
-   if(error)throw error;
-   return data.filter(t=>!picked.some(p=>p.thread_id===t.thread_id)).slice(0,direction==="sent"?4:12);
-  }));
-  const previous=picked.length?await query().in("thread_id",picked.map(d=>d.thread_id)):{data:[],error:null};
-  if(previous.error)throw previous.error;
-  return [...previous.data||[],...rows.flat()].map(t=>{
-   const saved=picked.find(d=>d.thread_id===t.thread_id);
-   return {source,email:a.email,id:t.thread_id,at:t.last_at,direction:t.direction,stale:!!saved&&saved.last_id!==t.last_id,result:saved&&saved.last_id===t.last_id?JSON.parse(saved.summary):null};
-  });
+ const groups=await Promise.all(list.map(async a=>{
+  const run=await s.from("email_reviews").select("started,finished,position_data").eq("account_id",a.id).maybeSingle();
+  if(run.error)throw run.error;
+  const rows=[];
+  for(let offset=0;;offset+=300){
+   const q=await s.from("email_threads").select("thread_id,last_id,last_at,direction,restricted,review_status,email_assessments(last_id,summary)").eq("account_id",a.id).not("review_status","is",null).order("thread_id").range(offset,offset+299);
+   if(q.error)throw q.error;
+   for(const t of q.data){
+    const saved=Array.isArray(t.email_assessments)?t.email_assessments[0]:t.email_assessments;
+    const result=!t.restricted&&t.review_status==="reviewed"&&saved?.last_id===t.last_id&&saved?.summary?JSON.parse(saved.summary):null;
+    rows.push({source:a.email===owner?"Personal":"Ministry",email:a.email,id:t.thread_id,at:t.last_at,direction:t.direction,result,status:t.restricted?"Private":result?"Reviewed":t.review_status==="failed"?"Check manually":"Changed"});
+   }
+   if(q.data.length<300)break;
+  }
+  return {email:a.email,rows,finished:run.data?.finished,started:run.data?.started,counts:run.data?.position_data?.counts||{}};
  }));
- return respond({rows:batches.flat(),count:done.length});
+ return respond(groups);
 });
 export const POST=guard(async(req,uid)=>{
- const {email,id,approve}=await req.json();
+ const {email,start,mode}=await req.json();
+ if(mode!=="full-inbox")return error("Refresh Daybook first.");
  const a=(await accounts(uid)).find(x=>x.email===email);
- if(!a||typeof id!=="string"||!id||id.length>128)return error("Invalid selection",400);
- const s=db();
- const row=await s.from("email_threads").select("last_id").eq("account_id",a.id).eq("thread_id",id).eq("available",true).eq("restricted",false).maybeSingle();
- if(!row.data)return error("Not eligible. Sync again.");
- const prefs=await s.from("email_preferences").select("exclusions").eq("account_id",a.id).maybeSingle();
- if(prefs.error)throw Error();
- const gmail=google.gmail({version:"v1",auth:await client(a.id)});
- const thread=await gmail.users.threads.get({userId:"me",id,format:"full"},{timeout:15000});
- const mail=pilotMail(id,thread.data.messages||[],prefs.data?.exclusions||[]);
- if(!mail)return error("Private, unreadable or too long. Review in Gmail instead.");
- if(mail.last!==row.data.last_id)return error("Conversation changed. Sync first.");
- const input={today:new Date().toLocaleDateString("sv-SE",{timeZone:"America/Santo_Domingo"}),messages:mail.items};
- const fingerprint=hash(JSON.stringify([uid,a.id,id,mail.ids,input]));
- if(!approve)return respond({input,fingerprint});
- if(approve!==fingerprint)return error("Preview changed. Review again.");
- const existing=await s.from("email_assessments").select("account_id,thread_id").in("account_id",(await accounts(uid)).map(x=>x.id));
- if(existing.error)throw existing.error;
- if(existing.data.length>=20||existing.data.some(d=>d.account_id===a.id&&d.thread_id===id))return error("Already reviewed or pilot full.");
+ if(!a)return error("Unknown account",403);
+ const s=db(),table=()=>s.from("email_reviews");
+ if(start){
+  const {error:e}=await table().upsert({account_id:a.id},{onConflict:"account_id",ignoreDuplicates:true});
+  if(e)throw e;
+  const reset=await table().update({run_id:crypto.randomUUID(),started:new Date().toISOString(),finished:null,position_data:{},busy_until:null,revision:0}).eq("account_id",a.id).not("finished","is",null);
+  if(reset.error)throw reset.error;
+ }
+ const now=Date.now();
+ const claim=await table().update({busy_until:new Date(now+75000).toISOString()}).eq("account_id",a.id).is("finished",null).or("busy_until.is.null,busy_until.lt."+new Date(now).toISOString()).select().maybeSingle();
+ if(claim.error)throw claim.error;
+ const run=claim.data;
+ if(!run)return error("Review busy or finished. Refresh and resume in a minute.");
+ const pos=run.position_data as {page?:string;pending?:string[];counts?:Record<string,number>;attempt?:number};
+ let saved=false;
+ async function finish(item:object|null,status:string,assessment:object|null=null,promises:unknown[]=[]){
+  if(item){
+   pos.pending?.shift();pos.attempt=0;
+   const counts=pos.counts||{};counts[status]=(counts[status]||0)+1;pos.counts=counts;
+  }
+  const complete=!pos.pending?.length&&!pos.page;
+  const out=await s.rpc("save_mail_review",{a:a.id,r:run.run_id,v:run.revision,pos,complete,item:item?{...item,status}:null,assessment,promises});
+  if(out.error||!out.data)throw Error();
+  saved=true;
+  return respond({finished:complete,counts:pos.counts||{}});
+ }
+ try{
+  const gmail=google.gmail({version:"v1",auth:await client(a.id)});
+  if(!pos.pending?.length){
+   const since=Math.floor(Date.parse(run.started)/1000)-30*86400;
+   const page=(await gmail.users.threads.list({userId:"me",q:"{in:inbox (in:sent after:"+since+")}",pageToken:pos.page,maxResults:50},{timeout:10000})).data;
+   pos.pending=(page.threads||[]).map(t=>t.id!).filter(Boolean);
+   pos.page=page.nextPageToken||undefined;
+  }
+  const id=pos.pending[0];
+  if(!id)return await finish(null,"");
+  const prefs=await s.from("email_preferences").select("exclusions").eq("account_id",a.id).maybeSingle();
+  if(prefs.error)throw prefs.error;
+  const rules=prefs.data?.exclusions||[];
+  const get=async(full:boolean)=>(await gmail.users.threads.get({userId:"me",id,format:full?"full":"metadata",...(full?{}:{metadataHeaders:["From","To","Cc","Bcc","Reply-To","Subject"]})},{timeout:9000,retry:false})).data.messages||[];
+  let messages;
+  try{messages=await get(false)}catch(e){if(issue(e).status!==404)throw e;return await finish(inspect(id,[],rules),"private")}
+  const meta=inspect(id,messages,rules);
+  if(meta.restricted)return await finish(meta,"private");
+  const prev=await s.from("email_assessments").select("last_id,reviewed_at").eq("account_id",a.id).eq("thread_id",id).maybeSingle();
+  if(prev.error)throw prev.error;
+  const today=new Date().toLocaleDateString("sv-SE",{timeZone:"America/Santo_Domingo"});
+  let full;
+  try{full=await get(true)}catch(e){
+   const p=issue(e);
+   if(p.rate||[401,403].includes(p.status))throw e;
+   return await finish(meta,"failed");
+  }
+  const mail=pilotMail(id,full,rules),row=inspect(id,full,rules);
+  if(!mail)return await finish({...row,restricted:true},"private");
+  if(prev.data?.last_id===mail.last&&new Date(prev.data.reviewed_at).toLocaleDateString("sv-SE",{timeZone:"America/Santo_Domingo"})===today)return await finish(row,"reviewed");
+  const input={today,messages:mail.items};
   const token=(process.env.VERCEL==="1"&&req.headers.get("x-vercel-oidc-token"))||process.env.VERCEL_OIDC_TOKEN||process.env.AI_GATEWAY_API_KEY;
  if(!token)return error("AI Gateway unavailable",503);
+ let result;
  try{
   const res=await fetch("https://ai-gateway.vercel.sh/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
    body:JSON.stringify({model:"openai/gpt-4.1-mini",max_tokens:900,response_format:{type:"json_object"},messages:[{role:"system",content:instruction},{role:"user",content:JSON.stringify(input)}]}),cache:"no-store",signal:AbortSignal.timeout(25000)});
   if(!res.ok)return error("AI Gateway returned "+res.status,503);
-  const result=parseResult((await res.json()).choices[0].message.content,mail.items);
-  const {data,error:e}=await s.rpc("daybook_pilot_save",{u:uid,a:a.id,t:id,m:mail.last,kind:result.category,details:JSON.stringify(result),due:result.due,promises:result.promises.map((p:{source:number})=>({...p,source:mail.ids[p.source-1]}))});
-  if(e||!data)return error("Could not confirm save. Refresh before retrying.");
-  return respond({saved:true});
- }catch{return error("No usable AI response. Check Gmail manually.",502)}
+  result=parseResult((await res.json()).choices[0].message.content,mail.items);
+
+  }catch{
+   return await finish(row,"failed");
+  }
+  return await finish(row,"reviewed",result,result.promises.map((p:{source:number})=>({...p,source:mail.ids[p.source-1]})));
+ }catch(e){
+  const problem=issue(e);
+  return error(problem.status?problem.error:"Review interrupted. Progress saved.",503);
+ }finally{
+  if(!saved)await table().update({busy_until:null}).eq("account_id",a.id).eq("run_id",run.run_id).eq("revision",run.revision);
+ }
 });
