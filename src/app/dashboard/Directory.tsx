@@ -87,7 +87,7 @@ function AddNote({household,members}:{household:string;members:Profile["members"
    const res=await fetch("/api/donors/notes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({household,num,body})});
    if(res.status===409){say("Duplicate note or unavailable account. Check the selected record.");return}
    if(!res.ok||!(await res.json()).queued)throw Error();
-   say("Queued for Bloomerang. Check there after 15 minutes. Daybook refreshes notes each morning.");
+   say("Queued for Bloomerang. Approved notes send daily at 5:15 AM. Daybook refreshes at 5:45 AM (Santo Domingo).");
    edit("");pick("");toggle(false);
   }catch{say("Could not confirm. Check Bloomerang before trying again.")}
   finally{lock(false)}
