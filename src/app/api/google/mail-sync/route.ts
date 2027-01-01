@@ -1,7 +1,7 @@
 import {NextResponse} from "next/server";
 import {google} from "googleapis";
 import {accounts,client,db,guard} from "../../../../lib/daybook";
-import {step} from "../../../../lib/emailSync";
+import {step,issue} from "../../../../lib/emailSync";
 export const dynamic="force-dynamic";
 export const maxDuration=60;
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status});
@@ -18,7 +18,9 @@ async function state(id:string){
 }
 export const GET=guard(async(_,uid)=>reply(await Promise.all((await accounts(uid)).map(async a=>{
  const {cursor,revision,...info}=await state(a.id);
- return {email:a.email,...info};
+ const {data,error}=await db().from("email_threads").select("thread_id,last_at,direction").eq("account_id",a.id).eq("restricted",true).eq("available",true).order("last_at",{ascending:false}).limit(100);
+ if(error)throw error;
+ return {email:a.email,...info,privateRows:data,deferred:cursor.deferred?.length||0};
 }))));
 export const POST=guard(async(req,uid)=>{
  const {email,action,exclude}=await req.json();
@@ -38,13 +40,20 @@ export const POST=guard(async(req,uid)=>{
   return await save({items:[],checkpoint:{},finished:false,rules})?reply({finished:true}):reply(null,409);
  }
  if(action!=="sync")return reply(null,400);
+ let stage="Google connection";
  try{
   const gmail=google.gmail({version:"v1",auth:await client(a.id)});
+  stage="Gmail read";
   const page=await step(gmail,s.cursor,s.rules);
-  if(!await save(page))return reply(null,409);
-  return reply({finished:page.finished,processed:page.items.length});
+  stage="Save checkpoint";
+  const {items,checkpoint,finished}=page;
+  const deferred=("deferred" in checkpoint?checkpoint.deferred?.length:0)||0;
+  if(!await save({items,checkpoint,finished:finished&&!deferred}))return reply(null,409);
+  return reply({finished,processed:items.length,deferred});
  }catch(e){
-  const code=(e as {code?:number})?.code;
-  return reply({error:code===401?"Reconnect":code===429?"Rate limited":"Sync paused"},503);
+  const problem=issue(e);
+  const error=stage==="Gmail read"?problem.error:stage+" failed";
+  console.warn("Mail sync",stage,problem.status,problem.retry);
+  return reply({error,retry:problem.retry,rate:problem.rate},503);
  }
 });

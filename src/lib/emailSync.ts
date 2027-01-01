@@ -1,7 +1,7 @@
 import type {gmail_v1} from "googleapis";
 type Msg=gmail_v1.Schema$Message;
 type Part=gmail_v1.Schema$MessagePart;
-export type Cursor={anchor?:string;since?:number;page?:string;pending?:string[];next?:string;end?:string};
+export type Cursor={deferred?:string[];retrying?:boolean;anchor?:string;since?:number;page?:string;pending?:string[];next?:string;end?:string};
 const blocked=/conani|child welfare|protecci[oó]n infantil|expediente|diagn[oó]stico|medical|m[eé]dico|clinical|salud mental|payroll|n[oó]mina|confidential|confidencial|abuse|abuso|password|verification code/i;
 function visible(m:Msg){
  return !m.labelIds?.some(x=>["SPAM","TRASH","DRAFT","CHAT"].includes(x));
@@ -34,7 +34,7 @@ export function inspect(id:string,messages:Msg[],rules:string[]){
 // Bodies live only for this call. Never serialize them into the checkpoint.
 export async function readThread(gmail:gmail_v1.Gmail,id:string,rules:string[]){
  const get=async(full:boolean)=>(await gmail.users.threads.get({userId:"me",id,format:full?"full":"metadata",
- ...(full?{}:{metadataHeaders:["From","To","Cc","Bcc","Reply-To","Subject"]})},{timeout:12000})).data.messages||[];
+ ...(full?{}:{metadataHeaders:["From","To","Cc","Bcc","Reply-To","Subject"]})},{timeout:6000,retry:false})).data.messages||[];
  try{
   const meta=inspect(id,await get(false),rules);
   if(meta.restricted)return meta;
@@ -45,13 +45,27 @@ export async function readThread(gmail:gmail_v1.Gmail,id:string,rules:string[]){
   }
   return row;
  }catch(e){
-  if((e as {code?:number}).code===404)return inspect(id,[],rules);
+  if(issue(e).status===404)return inspect(id,[],rules);
   throw e;
  }
+}
+export function issue(e:unknown){
+ const err=e as {code?:number|string;response?:{status?:number;data?:{error?:{errors?:{reason?:string}[]}|string}}};
+ const status=Number(err?.response?.status||err?.code)||0;
+ const detail=err?.response?.data?.error;
+ const reason=typeof detail==="string"?detail:detail?.errors?.[0]?.reason;
+ const rate=status===429||/rateLimit|quotaExceeded/i.test(reason||"");
+ const auth=status===401||reason==="invalid_grant";
+ const retry=!auth&&(rate||status>=500||status===408||!status);
+ return {status,retry,rate,error:auth?"Reconnect Google in Settings":rate?"Gmail request limit":status===403?"Google denied access. Check permissions":status?"Gmail returned "+status:"Network or thread processing error"};
 }
 export async function step(gmail:gmail_v1.Gmail,old:Cursor,rules:string[]){
  let c={...old};
  const me=gmail.users;
+ const started=Date.now();
+ if(!c.pending?.length&&c.deferred?.length&&!c.since&&!c.page&&c.retrying===undefined){
+  c.pending=c.deferred;c.deferred=[];c.retrying=true;
+ }
  if(!c.anchor){
   const anchor=(await me.getProfile({userId:"me"})).data.historyId;
   if(!anchor)throw Error();
@@ -79,11 +93,28 @@ export async function step(gmail:gmail_v1.Gmail,old:Cursor,rules:string[]){
    }
   }
  }
- const ids=c.pending.slice(0,10);
+ const ids=c.pending.slice(0,5);
  const items=[];
- for(let j=0;j<ids.length;j+=4)items.push(...await Promise.all(ids.slice(j,j+4).map(id=>readThread(gmail,id,rules))));
- c.pending=c.pending.slice(ids.length);
+ let failures=0;
+ const deferred=new Set<string>(c.deferred||[]);
+ for(const id of ids){
+  if(Date.now()-started>28000&&items.length)break;
+  await new Promise(resolve=>setTimeout(resolve,350));
+  try{
+   items.push(await readThread(gmail,id,rules));
+   deferred.delete(id);
+  }catch(e){
+   const problem=issue(e);
+   if(problem.rate||[401,403].includes(problem.status))throw e;
+   // Revisit individual failures separately; never call these threads reviewed.
+   deferred.add(id);
+   if(!c.retrying&&ids.length>=3&&++failures>=3&&!items.length)throw e;
+  }
+  c.pending=c.pending.slice(1);
+ }
+ c.deferred=Array.from(deferred);
  if(c.pending.length)return {items,checkpoint:c,finished:false};
- if(c.next)return {items,checkpoint:{anchor:c.anchor,since:c.since,page:c.next},finished:false};
- return {items,checkpoint:{anchor:c.end||c.anchor},finished:!c.since};
+ if(c.retrying)return {items,checkpoint:{anchor:c.anchor,deferred:c.deferred,retrying:false},finished:false,retried:true};
+ if(c.next)return {items,checkpoint:{anchor:c.anchor,since:c.since,page:c.next,deferred:c.deferred,retrying:c.retrying},finished:false};
+ return {items,checkpoint:{anchor:c.end||c.anchor,deferred:c.deferred},finished:!c.since&&(!deferred.size||c.retrying===false)};
 }
