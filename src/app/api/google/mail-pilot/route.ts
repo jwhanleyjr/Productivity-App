@@ -2,7 +2,7 @@ import {NextResponse} from "next/server";
 import {google} from "googleapis";
 import {accounts,client,db,guard,owner} from "../../../../lib/daybook";
 import {pilotMail,inspect,issue} from "../../../../lib/emailSync";
-import {instruction,parseResult} from "../../../../lib/mailPilot";
+import {instruction,parseResult,routineNotice,retrySeconds} from "../../../../lib/mailPilot";
 export const dynamic="force-dynamic";
 export const maxDuration=60;
 const respond=(v:unknown,status=200)=>NextResponse.json(v,{status});
@@ -46,9 +46,15 @@ export const POST=guard(async(req,uid)=>{
  if(claim.error)throw claim.error;
  const run=claim.data;
  if(!run)return error("Review busy or finished. Refresh and resume in a minute.");
- const pos=run.position_data as {page?:string;pending?:string[];counts?:Record<string,number>;attempt?:number};
+ const pos=run.position_data as {page?:string;pending?:string[];counts?:Record<string,number>;attempt?:number;recovered?:boolean};
  let saved=false;
+ let retrying=false;
  const finish=async(item:object|null,status:string,assessment:object|null=null,promises:unknown[]=[])=>{
+  if(item&&status==="failed"&&!pos.attempt){
+   pos.attempt=1;
+   retrying=true;
+   item=null; // Persist the same cursor for one bounded second attempt.
+  }
   if(item){
    pos.pending?.shift();pos.attempt=0;
    const counts=pos.counts||{};counts[status]=(counts[status]||0)+1;pos.counts=counts;
@@ -57,7 +63,7 @@ export const POST=guard(async(req,uid)=>{
   const out=await s.rpc("save_mail_review",{a:a.id,r:run.run_id,v:run.revision,pos,complete,item:item?{...item,status}:null,assessment,promises});
   if(out.error||!out.data)throw Error();
   saved=true;
-  return respond({finished:complete,counts:pos.counts||{}});
+  return respond({finished:complete,retrying,counts:pos.counts||{}});
  }
  try{
   const gmail=google.gmail({version:"v1",auth:await client(a.id)});
@@ -66,6 +72,21 @@ export const POST=guard(async(req,uid)=>{
    const page=(await gmail.users.threads.list({userId:"me",q:"{in:inbox (in:sent after:"+since+")}",pageToken:pos.page,maxResults:50},{timeout:10000})).data;
    pos.pending=(page.threads||[]).map(t=>t.id!).filter(Boolean);
    pos.page=page.nextPageToken||undefined;
+  }
+  if(!pos.recovered){
+   if(pos.counts?.failed){
+    const failed:string[]=[];
+    for(let offset=0;;offset+=300){
+     const q=await s.from("email_threads").select("thread_id").eq("account_id",a.id).eq("review_run",run.run_id).eq("review_status","failed").order("thread_id").range(offset,offset+299);
+     if(q.error)throw q.error;
+     failed.push(...q.data.map(t=>t.thread_id));
+     if(q.data.length<300)break;
+    }
+    pos.pending=Array.from(new Set([...failed,...pos.pending]));
+    pos.counts.failed=Math.max(0,pos.counts.failed-failed.length);
+    pos.attempt=0;
+   }
+   pos.recovered=true;
   }
   const id=pos.pending[0];
   if(!id)return await finish(null,"");
@@ -89,6 +110,8 @@ export const POST=guard(async(req,uid)=>{
   const mail=pilotMail(id,full,rules),row=inspect(id,full,rules);
   if(!mail)return await finish({...row,restricted:true},"private");
   if(prev.data?.last_id===mail.last&&new Date(prev.data.reviewed_at).toLocaleDateString("sv-SE",{timeZone:"America/Santo_Domingo"})===today)return await finish(row,"reviewed");
+  const notice=routineNotice(full.find(m=>m.id===mail.last)?.payload?.headers?.find(h=>h.name?.toLowerCase()==="from")?.value||"",mail.items);
+  if(notice)return await finish(row,"reviewed",notice);
   const input={today,messages:mail.items};
   const token=(process.env.VERCEL==="1"&&req.headers.get("x-vercel-oidc-token"))||process.env.VERCEL_OIDC_TOKEN||process.env.AI_GATEWAY_API_KEY;
  if(!token)return error("AI Gateway unavailable",503);
@@ -96,7 +119,8 @@ export const POST=guard(async(req,uid)=>{
  try{
   const res=await fetch("https://ai-gateway.vercel.sh/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
    body:JSON.stringify({model:"openai/gpt-4.1-mini",max_tokens:900,response_format:{type:"json_object"},messages:[{role:"system",content:instruction},{role:"user",content:JSON.stringify(input)}]}),cache:"no-store",signal:AbortSignal.timeout(25000)});
-  if(!res.ok)return error("AI Gateway returned "+res.status,503);
+  if(res.status===429)return respond({error:"AI rate limit",retryAfter:retrySeconds(res.headers.get("retry-after"))},429);
+  if(!res.ok)return error("AI Gateway returned "+res.status,res.status>=500?503:400);
   result=parseResult((await res.json()).choices[0].message.content,mail.items);
 
   }catch{
@@ -105,6 +129,7 @@ export const POST=guard(async(req,uid)=>{
   return await finish(row,"reviewed",result,result.promises.map((p:{source:number})=>({...p,source:mail.ids[p.source-1]})));
  }catch(e){
   const problem=issue(e);
+  if(problem.rate)return error(problem.error,429);
   return error(problem.status?problem.error:"Review interrupted. Progress saved.",503);
  }finally{
   if(!saved)await table().update({busy_until:null}).eq("account_id",a.id).eq("run_id",run.run_id).eq("revision",run.revision);
