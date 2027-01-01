@@ -58,7 +58,10 @@ export function DonorProfile({id,close,review}:{id:string;review?:boolean;close:
  {page===0&&<>
  <p><strong>{pattern(p.gifts.map(g=>g.dt))}</strong>{p.gifts[0]&&<> · Latest {cash.format(p.gifts[0].amount)} on {p.gifts[0].dt}</>}</p>
  <small>{p.events[0]?"Last recorded: "+p.events[0].dt+" · "+p.events[0].title:"No activity on file. Check for unlogged conversations."}</small>
- <Brief kind={p.members.some(m=>m.type==="Organization")?"organization":p.members.length>1?"household":"individual"}
+ <Brief key={id} records={[
+ ...(p.notes||[]).filter(n=>!n.future).map(n=>"Note · "+n.dt+" · "+n.body.slice(0,900)),
+ ...p.events.map(e=>"Interaction · "+e.dt+" · "+(e.title+" "+(e.note||"")).slice(0,900))
+ ]} kind={p.members.some(m=>m.type==="Organization")?"organization":p.members.length>1?"household":"individual"}
  stage={pattern(p.gifts.map(g=>g.dt))} latest={p.gifts[0]?.dt} last={p.events[0]?.dt}
  review={review||p.members.some(m=>m.blocked||!!m.preferred)}/>
  </>}
@@ -66,7 +69,7 @@ export function DonorProfile({id,close,review}:{id:string;review?:boolean;close:
  <button aria-pressed={!notes&&activity} onClick={()=>{showNotes(false);tab(true);change(0)}}>Interactions</button>
  <button aria-pressed={notes} onClick={()=>{showNotes(true);change(0)}}>Notes</button>
  {notes?<div><AddNote key={id} household={id} members={p.members}/>
- <small>Bloomerang · Background only. Not counted as contact or shared with AI.</small>
+ <small>Bloomerang · Background only. Not counted as contact. Only selected excerpts are shared with AI.</small>
  {!p.notes?<p>Notes unavailable.</p>:p.notes.length?p.notes.slice(0,20).map((n,i)=><article className="donorRow" key={i}>
  <strong>{n.full_name}</strong><small>{n.dt}{n.future?" · Future date in Bloomerang — verify":""}</small>
  <p style={{whiteSpace:"pre-wrap"}}>{n.body}</p></article>):<p>No standalone notes on file.</p>}

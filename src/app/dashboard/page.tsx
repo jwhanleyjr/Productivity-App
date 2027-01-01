@@ -1,6 +1,7 @@
 "use client";
 import {useState,useEffect,useRef} from "react";
 import "./daybook.css";
+import {useSix} from "./Six";
 import Calls from "./Calls";
 type Feed={
  day:string;sources:{name:string,email:string}[];warnings:string[];
@@ -13,11 +14,11 @@ function time(v:string){
 }
 
 const zone="America/Santo_Domingo";
-const goals=["Close year-end accounts","Thank 30 donor families","Submit CONANI reports","Host a leadership briefing","Fund Grove windows","Publish Moodle Unit 3"];
+
 const tabs=["Today","Tasks","Inbox","6×6","Donors","Nutrition"];
 const upcoming:Record<string,string>={
  "Nutrition":"Meal logging, Daily Dozen progress, weekly weigh-ins and BMI will appear here.",
- "6×6":"Six priorities for six weeks. Editing, milestones and progress tracking are coming later."
+
 };
 function Pines(){
  return <svg aria-hidden="true" viewBox="0 0 560 165" className="art" preserveAspectRatio="none">
@@ -31,7 +32,7 @@ function Pines(){
  </svg>
 }
 function Pending(){return <span className="pending">Pending feature</span>}
-function Goals(){return <div className="goals">{goals.map((g,i)=><div key={g}><b>{i+1}</b>{g}</div>)}</div>}
+
 function range(e:Feed["events"][number]){
  return e.start.length===10?"All day":time(e.start)+" – "+time(e.end);
 }
@@ -133,8 +134,7 @@ export default function Dashboard(){
  <small>Pins last until reload. Done updates Google Tasks.</small>
  {[0,1,2].map(i=><div className="entry taskrow" key={i}><b className="num">{i+1}</b>
  {pins[i]?<>{picks[i]&&control(picks[i]!)}<span className="grow">{picks[i]?.title||"Task no longer available"}<small>{picks[i]?.source}</small></span><button onClick={()=>pin(pins.filter((_,j)=>i!==j))}>Unpin</button></>:<button onClick={()=>visit("Tasks")}>+ Pin an open task</button>}</div>)}</section>;
- const six=<section><header><h2>John’s 6×6</h2><Pending/></header>
- <small>Example priorities · not an active six-week cycle</small><Goals/></section>;
+ const {six,editor}=useSix(()=>visit("6×6"));
  return <div className="book">
  <div className="bar"><header><button className="brand" onClick={()=>visit("Today")}><svg width="44" height="33" viewBox="0 0 50 38" aria-hidden="true">{[10,25,40].map(x=><path key={x} transform={"translate("+x+" "+(x===25?0:8)+") scale("+(x===25?1:.75)+")"} fill="currentColor" d="M0 0L-7 14H-4L-10 22H-6L-12 30H-2V36H2V30H12L6 22H10L4 14H7Z"/>)}</svg>Daybook</button>
  <nav>{tabs.map(t=><button key={t} aria-pressed={t===tab} onClick={()=>visit(t)}>{t}</button>)}</nav>
@@ -152,8 +152,8 @@ export default function Dashboard(){
  <p role="status">{donorStatus}</p>
  <form method="post" action="/api/auth/session"><button>Sign out</button></form></section>
  :tab==="Donors"?<Calls version={version}/>
- :upcoming[tab]?<><section><header><h2>{tab==="6×6"?"Six-week planning":tab==="Nutrition"?"Meal & health journal":"Donor engagement"}</h2><Pending/></header><p>{upcoming[tab]}</p>
- {tab==="Nutrition"&&<div className="goals">{["Meals & recipes","Daily Dozen","21 Tweaks","Weekly weight & BMI"].map(x=><div key={x}>{x} · —</div>)}</div>}</section>{tab==="6×6"&&six}</>
+ :tab==="6×6"?editor:upcoming[tab]?<><section><header><h2>{tab==="Nutrition"?"Meal & health journal":"Donor engagement"}</h2><Pending/></header><p>{upcoming[tab]}</p>
+ {tab==="Nutrition"&&<div className="goals">{["Meals & recipes","Daily Dozen","21 Tweaks","Weekly weight & BMI"].map(x=><div key={x}>{x} · —</div>)}</div>}</section></>
  :!feed?busy?<p>Checking both accounts…</p>:null:
  <>
  {!today&&<nav>{["All","Personal","Ministry"].map(x=><button key={x} aria-pressed={filter===x} onClick={()=>choose(x)}>{x}</button>)}</nav>}

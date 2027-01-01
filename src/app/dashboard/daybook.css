@@ -87,3 +87,16 @@
 .book .recruitEdit input:not([type=checkbox]),.book .recruitEdit select{width:100%;margin:4px 0;padding:10px;background:white;border:1px solid #98ab9f;border-radius:8px;font:inherit}
 .book .recruitEdit input[type=checkbox]{width:auto}
 .book .recruitEdit [role=alert]{color:#922c18}
+
+.book .sprint fieldset{border:0;min-width:0;padding:0;margin:16px 0}
+.book .sprint header{flex-wrap:wrap}
+.book .sprint label{font-size:14px;display:inline-block;margin:6px 12px 6px 0}
+.book .sprint article>label,.book .sprint details label{display:block;margin:12px 0}
+.book .sprint input:not([type=checkbox]),.book .sprint select{display:block;width:100%;box-sizing:border-box;padding:10px;margin-top:5px;background:white;color:#123f33;border:1px solid #c5d5cc;border-radius:8px;font:inherit}
+.book .sprint input[type=checkbox]{width:auto;accent-color:#18503c}
+.book .sixGrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));margin-top:18px}
+.book .sixGrid article{background:#f5f7f1;padding:16px;border-radius:15px;min-width:0}
+.book .sprint summary{cursor:pointer;color:#21523c}
+.book .sprint progress{width:100%;accent-color:#21523c}
+.book .sprint button{background:#164937;color:white;border-radius:9px;padding:10px 16px}
+.book .sprint button:disabled{opacity:.55}

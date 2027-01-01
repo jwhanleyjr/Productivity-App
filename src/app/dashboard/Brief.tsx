@@ -14,8 +14,10 @@ export function pattern(dates:string[]){
  if(gaps.length>=1&&gaps.every(x=>x>=330&&x<=400))return "annual pattern";
  return "repeat giving";
 }
-export default function Brief({kind,stage,latest,last,review=false}:{kind:string;stage:string;latest?:string;last?:string;review?:boolean}){
+export default function Brief({kind,stage,latest,last,review=false,records=[]}:{records?:string[];kind:string;stage:string;latest?:string;last?:string;review?:boolean}){
  const [busy,wait]=useState(false),[answer,set]=useState(""),[failed,fail]=useState("");
+ const [chosen,choose]=useState<string[]>([]);
+ const selected=chosen.filter(x=>records.includes(x));
  const gift=!latest?"none":age(latest)<=30?"recent":age(latest)>365?"over a year ago":"this past year";
  const contact=!last?"unknown":age(last)<14?"recent":"older";
  const goal=review||contact==="recent"?"review":kind==="prospect"?
@@ -25,7 +27,7 @@ export default function Brief({kind,stage,latest,last,review=false}:{kind:string
  async function generate(){
    wait(true);fail("");
    try{
-    const res=await fetch("/api/donors/brief",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind,pattern:stage,gift,contact,goal})});
+    const res=await fetch("/api/donors/brief",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind,pattern:stage,gift,contact,goal,history:selected})});
     if(!res.ok){
       const code=(await res.json().catch(()=>null))?.error;
       const messages:Record<string,string>={
@@ -46,9 +48,14 @@ export default function Brief({kind,stage,latest,last,review=false}:{kind:string
  return <div style={{borderLeft:"3px solid #9ab696",padding:"6px 12px",margin:"12px 0"}}>
  <strong>{goal==="review"?"Review before outreach":"Conversation prep"}</strong>
  {!answer&&<p>{fallback}</p>}
- <div aria-live="polite">{answer?<><small>AI suggestion · check against your records</small><p style={{whiteSpace:"pre-line"}}>{answer}</p></>:<>
+ {!!records.length&&<details style={{margin:"10px 0"}}>
+ <summary>Recorded history · {selected.length} selected for AI</summary>
+ <p>Choose up to five excerpts for this briefing only. Checked text, including any names in it, goes to Vercel AI Gateway and the model provider. Leave sensitive items unchecked.</p>
+ <div style={{maxHeight:235,overflow:"auto"}}>{records.map((x,i)=><label key={i} style={{display:"block",padding:"8px 0",overflowWrap:"anywhere",whiteSpace:"pre-wrap"}}>
+ <input type="checkbox" style={{width:"auto"}} checked={selected.includes(x)} disabled={busy||(!selected.includes(x)&&selected.length>=5)} onChange={e=>{choose(e.target.checked?[...selected,x]:selected.filter(y=>y!==x));set("");fail("")}}/> {x}</label>)}</div></details>}
+ <div aria-live="polite">{answer?<><small>AI suggestion · check against your records</small><p style={{whiteSpace:"pre-line"}}>{answer}</p><button onClick={()=>{set("");choose([])}}>Clear briefing & selections</button></>:<>
  {failed&&<p>{failed} The guidance above is from Daybook.</p>}
  <button disabled={busy} onClick={generate}>{busy?"Preparing…":failed?"Retry AI briefing":"Generate AI briefing"}</button>
- <small>Uses Vercel AI credits. Only categories are shared, not names, amounts or notes.</small>
+ <small>Uses Vercel AI credits. Shares categories{selected.length?" plus "+selected.length+" selected excerpts":" only"}.</small>
  </>}</div></div>
 }
